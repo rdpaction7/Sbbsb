@@ -243,10 +243,22 @@ export async function getStorageStatus(): Promise<{
   maxFileSizeMb: number;
 }> {
   const cfg = getSkillSwapConfig();
+  const hasRenderUploader =
+    isConfiguredValue(cfg.renderUploaderUrl) &&
+    /^https?:\/\//i.test(cfg.renderUploaderUrl.trim()) &&
+    isConfiguredValue(cfg.firebaseToken);
   const hasFrontendStorageConfig =
     isConfiguredValue(cfg.githubPatToken) &&
     isConfiguredValue(cfg.githubUsername) &&
     isConfiguredValue(cfg.githubRepoId);
+
+  if (hasRenderUploader) {
+    return {
+      ready: true,
+      tokenConfigured: true,
+      maxFileSizeMb: 100,
+    };
+  }
 
   try {
     const headers = await getBearerHeaders();
@@ -475,98 +487,220 @@ async function uploadMediaDirectStorageFallback(
   return { url: putJson.content.download_url, filename: safeFilename, size: file.size };
 }
 
-export function uploadMediaWithProgress(
+async function uploadToRenderUploaderService(
   file: File,
   onProgress: (pct: number) => void
 ): Promise<{ url: string; filename: string; size: number }> {
+  const cfg = getSkillSwapConfig();
+  const base = (cfg.renderUploaderUrl || '').trim().replace(/\/+$/, '');
+  if (!base || !/^https?:\/\//i.test(base) || !isConfiguredValue(cfg.firebaseToken)) {
+    throw new Error('Render uploader service is not configured.');
+  }
+
+  const safeFilename = file.name.replace(/[^a-zA-Z0-9._-]/g, '_') || `media_${Date.now()}.bin`;
+  onProgress(3);
+
+  // Wake Render free-tier dyno if sleeping before streaming the binary payload
+  try {
+    await fetch(`${base}/health`, { method: 'GET' });
+  } catch {
+    // Proceed directly to upload attempt
+  }
+
   return new Promise((resolve, reject) => {
-    const user = auth?.currentUser;
-    if (!user) {
-      reject(new Error('Sign in required to upload media.'));
-      return;
-    }
-    user
-      .getIdToken()
-      .then((token) => {
-        const cfg = getSkillSwapConfig();
-        const xhr = new XMLHttpRequest();
-        let processingTimer: ReturnType<typeof setInterval> | null = null;
-        let currentPct = 2;
-        onProgress(currentPct);
+    const xhr = new XMLHttpRequest();
+    let processingTimer: ReturnType<typeof setInterval> | null = null;
+    let currentPct = 5;
+    onProgress(currentPct);
 
-        const stopTimer = () => {
-          if (processingTimer) {
-            clearInterval(processingTimer);
-            processingTimer = null;
-          }
+    const stopTimer = () => {
+      if (processingTimer) {
+        clearInterval(processingTimer);
+        processingTimer = null;
+      }
+    };
+
+    const uploadUrl = `${base}/upload?filename=${encodeURIComponent(safeFilename)}&name=${encodeURIComponent(safeFilename)}`;
+    xhr.open('POST', uploadUrl);
+    // Only send headers allowed by the Render uploader CORS policy (Authorization, Content-Type)
+    xhr.setRequestHeader('Authorization', `Bearer ${toAsciiHeader(cfg.firebaseToken)}`);
+    xhr.setRequestHeader('Content-Type', toAsciiHeader(file.type || '') || 'application/octet-stream');
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && evt.total > 0) {
+        const pct = Math.max(5, Math.min(88, Math.round((evt.loaded / evt.total) * 88)));
+        currentPct = pct;
+        onProgress(pct);
+        if (evt.loaded >= evt.total && !processingTimer) {
+          processingTimer = setInterval(() => {
+            currentPct = Math.min(97, currentPct + 2);
+            onProgress(currentPct);
+          }, 350);
+        }
+      }
+    };
+
+    xhr.onload = () => {
+      stopTimer();
+      try {
+        const json = JSON.parse(xhr.responseText || '{}') as {
+          url?: string;
+          downloadUrl?: string;
+          browser_download_url?: string;
+          assetUrl?: string;
+          filename?: string;
+          name?: string;
+          size?: number;
+          error?: string;
+          data?: { url?: string; downloadUrl?: string; filename?: string; size?: number };
         };
-
-        xhr.open('POST', getApiUrl('/api/storage/upload'));
-        xhr.setRequestHeader('Authorization', `Bearer ${toAsciiHeader(token)}`);
-        xhr.setRequestHeader('Content-Type', toAsciiHeader(file.type || '') || 'application/octet-stream');
-        xhr.setRequestHeader('x-file-name', encodeURIComponent(file.name || `media_${Date.now()}.bin`));
-        if (isConfiguredValue(cfg.githubPatToken)) {
-          xhr.setRequestHeader('x-github-pat', toAsciiHeader(cfg.githubPatToken));
-        }
-        if (isConfiguredValue(cfg.githubUsername)) {
-          xhr.setRequestHeader('x-github-username', toAsciiHeader(cfg.githubUsername));
-        }
-        if (isConfiguredValue(cfg.githubRepoId)) {
-          xhr.setRequestHeader('x-github-repo', toAsciiHeader(cfg.githubRepoId));
-        }
-        if (isConfiguredValue(cfg.firebaseToken)) {
-          xhr.setRequestHeader('x-firebase-upload-token', toAsciiHeader(cfg.firebaseToken));
-        }
-
-        xhr.upload.onprogress = (evt) => {
-          if (evt.lengthComputable && evt.total > 0) {
-            const pct = Math.max(5, Math.min(88, Math.round((evt.loaded / evt.total) * 88)));
-            currentPct = pct;
-            onProgress(pct);
-            if (evt.loaded >= evt.total && !processingTimer) {
-              processingTimer = setInterval(() => {
-                currentPct = Math.min(97, currentPct + 2);
-                onProgress(currentPct);
-              }, 350);
-            }
-          }
-        };
-
-        xhr.onload = () => {
-          stopTimer();
-          const contentType = (xhr.getResponseHeader('content-type') || '').toLowerCase();
-          if (
-            xhr.status === 404 ||
-            xhr.status === 405 ||
-            xhr.status === 501 ||
-            !contentType.includes('application/json')
-          ) {
-            uploadMediaDirectStorageFallback(file, onProgress).then(resolve).catch(reject);
-            return;
-          }
-          try {
-            const json = JSON.parse(xhr.responseText || '{}');
-            if (xhr.status >= 200 && xhr.status < 300 && json.url) {
-              onProgress(100);
-              resolve({ url: json.url, filename: json.filename || file.name, size: json.size || file.size });
-            } else {
-              reject(new Error(json.error || `Upload failed (${xhr.status}).`));
-            }
-          } catch {
-            uploadMediaDirectStorageFallback(file, onProgress).then(resolve).catch(reject);
-          }
-        };
-
-        xhr.onerror = () => {
-          stopTimer();
-          uploadMediaDirectStorageFallback(file, onProgress).then(resolve).catch((err) => {
-            reject(err instanceof Error ? err : new Error('Network error while uploading file to SkillSwap Storage.'));
+        const resolvedUrl =
+          json.url ||
+          json.downloadUrl ||
+          json.browser_download_url ||
+          json.assetUrl ||
+          json.data?.url ||
+          json.data?.downloadUrl;
+        if (xhr.status >= 200 && xhr.status < 300 && resolvedUrl) {
+          onProgress(100);
+          resolve({
+            url: resolvedUrl,
+            filename: json.filename || json.name || json.data?.filename || safeFilename,
+            size: Number(json.size || json.data?.size || file.size),
           });
-        };
-        xhr.send(file);
-      })
-      .catch(reject);
+        } else {
+          reject(new Error(json.error || `Render upload failed (${xhr.status}).`));
+        }
+      } catch {
+        reject(new Error(`Render upload returned an unexpected response (${xhr.status}).`));
+      }
+    };
+
+    xhr.onerror = () => {
+      stopTimer();
+      reject(new Error('Network error while uploading file to Render uploader.'));
+    };
+
+    xhr.send(file);
   });
+}
+
+function uploadViaBackendApi(
+  file: File,
+  token: string,
+  onProgress: (pct: number) => void
+): Promise<{ url: string; filename: string; size: number }> {
+  return new Promise((resolve, reject) => {
+    const cfg = getSkillSwapConfig();
+    const xhr = new XMLHttpRequest();
+    let processingTimer: ReturnType<typeof setInterval> | null = null;
+    let currentPct = 2;
+    onProgress(currentPct);
+
+    const stopTimer = () => {
+      if (processingTimer) {
+        clearInterval(processingTimer);
+        processingTimer = null;
+      }
+    };
+
+    xhr.open('POST', getApiUrl('/api/storage/upload'));
+    xhr.setRequestHeader('Authorization', `Bearer ${toAsciiHeader(token)}`);
+    xhr.setRequestHeader('Content-Type', toAsciiHeader(file.type || '') || 'application/octet-stream');
+    xhr.setRequestHeader('x-file-name', encodeURIComponent(file.name || `media_${Date.now()}.bin`));
+    if (isConfiguredValue(cfg.githubPatToken)) {
+      xhr.setRequestHeader('x-github-pat', toAsciiHeader(cfg.githubPatToken));
+    }
+    if (isConfiguredValue(cfg.githubUsername)) {
+      xhr.setRequestHeader('x-github-username', toAsciiHeader(cfg.githubUsername));
+    }
+    if (isConfiguredValue(cfg.githubRepoId)) {
+      xhr.setRequestHeader('x-github-repo', toAsciiHeader(cfg.githubRepoId));
+    }
+    if (isConfiguredValue(cfg.firebaseToken)) {
+      xhr.setRequestHeader('x-firebase-upload-token', toAsciiHeader(cfg.firebaseToken));
+    }
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && evt.total > 0) {
+        const pct = Math.max(5, Math.min(88, Math.round((evt.loaded / evt.total) * 88)));
+        currentPct = pct;
+        onProgress(pct);
+        if (evt.loaded >= evt.total && !processingTimer) {
+          processingTimer = setInterval(() => {
+            currentPct = Math.min(97, currentPct + 2);
+            onProgress(currentPct);
+          }, 350);
+        }
+      }
+    };
+
+    xhr.onload = () => {
+      stopTimer();
+      const contentType = (xhr.getResponseHeader('content-type') || '').toLowerCase();
+      if (
+        xhr.status === 404 ||
+        xhr.status === 405 ||
+        xhr.status === 501 ||
+        !contentType.includes('application/json')
+      ) {
+        uploadMediaDirectStorageFallback(file, onProgress).then(resolve).catch(reject);
+        return;
+      }
+      try {
+        const json = JSON.parse(xhr.responseText || '{}');
+        if (xhr.status >= 200 && xhr.status < 300 && json.url) {
+          onProgress(100);
+          resolve({ url: json.url, filename: json.filename || file.name, size: json.size || file.size });
+        } else {
+          reject(new Error(json.error || `Upload failed (${xhr.status}).`));
+        }
+      } catch {
+        uploadMediaDirectStorageFallback(file, onProgress).then(resolve).catch(reject);
+      }
+    };
+
+    xhr.onerror = () => {
+      stopTimer();
+      uploadMediaDirectStorageFallback(file, onProgress).then(resolve).catch((err) => {
+        reject(err instanceof Error ? err : new Error('Network error while uploading file to SkillSwap Storage.'));
+      });
+    };
+    xhr.send(file);
+  });
+}
+
+export async function uploadMediaWithProgress(
+  file: File,
+  onProgress: (pct: number) => void
+): Promise<{ url: string; filename: string; size: number }> {
+  const user = auth?.currentUser;
+  if (!user) {
+    throw new Error('Sign in required to upload media.');
+  }
+
+  const cfg = getSkillSwapConfig();
+  const hasRenderUploader =
+    isConfiguredValue(cfg.renderUploaderUrl) &&
+    /^https?:\/\//i.test(cfg.renderUploaderUrl.trim()) &&
+    isConfiguredValue(cfg.firebaseToken);
+
+  if (hasRenderUploader) {
+    try {
+      return await uploadToRenderUploaderService(file, onProgress);
+    } catch (renderErr) {
+      // Fall back to local Express /api/storage/upload (<= 32 MB on Cloud Run) or direct fallback (<= 24 MB)
+      try {
+        const token = await user.getIdToken();
+        return await uploadViaBackendApi(file, token, onProgress);
+      } catch {
+        throw renderErr;
+      }
+    }
+  }
+
+  const token = await user.getIdToken();
+  return uploadViaBackendApi(file, token, onProgress);
 }
 
 export const uploadToRenderWithProgress = uploadMediaWithProgress;

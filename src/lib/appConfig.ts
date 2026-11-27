@@ -4,6 +4,7 @@ export interface SkillSwapConfig {
   firebaseToken: string;
   githubRepoId: string;
   renderServerUrl?: string;
+  renderUploaderUrl?: string;
 }
 
 let activeConfig: SkillSwapConfig = {

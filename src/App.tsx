@@ -83,6 +83,7 @@ export const SKILLSWAP_CONFIG_PLACEHOLDERS = {
   firebaseToken: 'AIzaSyCsh0Osh5rP_Pf65LjxD8Upg2oimc3edD4',
   githubRepoId: 'Skillswpa',
   renderServerUrl: '',
+  renderUploaderUrl: 'https://zmoon-bot.onrender.com',
 } as const;
 
 registerSkillSwapConfig(SKILLSWAP_CONFIG_PLACEHOLDERS);
