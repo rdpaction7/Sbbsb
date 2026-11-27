@@ -1,0 +1,492 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized platform administrator allowlist record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 256 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account metadata and moderation status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["member", "admin", "owner"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Publicly visible learner and creator profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 600 },
+        "location": { "type": "string", "maxLength": 100 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "learningGoals": { "type": "string", "maxLength": 400 },
+        "interests": { "type": "array" },
+        "skillsOffered": { "type": "array" },
+        "skillsWanted": { "type": "array" },
+        "coursesCount": { "type": "number" },
+        "swapsCompleted": { "type": "number" },
+        "xp": { "type": "number" },
+        "league": { "type": "string", "enum": ["Bronze", "Silver", "Gold", "Atelier"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "bio", "location", "avatarUrl", "learningGoals", "interests", "skillsOffered", "skillsWanted", "coursesCount", "swapsCompleted", "xp", "league", "createdAt", "updatedAt"]
+    },
+    "SkillCategory": {
+      "title": "SkillCategory",
+      "description": "Admin-managed skill and course category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
+        "description": { "type": "string", "maxLength": 240 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "description", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "SkillListing": {
+      "title": "SkillListing",
+      "description": "Skill offered by a community member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 800 },
+        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced", "Master"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ownerName", "title", "category", "description", "level", "status", "createdAt", "updatedAt"]
+    },
+    "SwapRequest": {
+      "title": "SwapRequest",
+      "description": "Free peer-to-peer skill exchange request.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUserName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "toUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUserName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "offeredSkill": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "requestedSkill": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fromUserId", "fromUserName", "toUserId", "toUserName", "offeredSkill", "requestedSkill", "note", "status", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct messaging thread restricted to two participants.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantIds": { "type": "array" },
+        "participantA": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "participantB": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "participantAName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "participantBName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "lastSenderId": { "type": "string", "maxLength": 128 },
+        "blockedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "participantIds", "participantA", "participantB", "participantAName", "participantBName", "lastMessage", "lastSenderId", "blockedBy", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a participant-scoped conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "senderId", "text", "createdAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Creator-published course with Render/GitHub Releases media assets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2400 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "price": { "type": "number" },
+        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "previewVideoUrl": { "type": "string", "maxLength": 1000 },
+        "assetUrl": { "type": "string", "maxLength": 1000 },
+        "assetFilename": { "type": "string", "maxLength": 255 },
+        "syllabusSummary": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["draft", "pending", "approved", "rejected", "suspended"] },
+        "uniqueViewsCount": { "type": "number" },
+        "enrollmentsCount": { "type": "number" },
+        "rewardedMilestones": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "creatorId", "creatorName", "title", "description", "category", "level", "price", "thumbnailUrl", "previewVideoUrl", "assetUrl", "assetFilename", "syllabusSummary", "status", "uniqueViewsCount", "enrollmentsCount", "rewardedMilestones", "createdAt", "updatedAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Durable learner enrollment record for a free or purchased course.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pricePaid": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "courseTitle", "creatorId", "userId", "pricePaid", "createdAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "User SkillCoin wallet balance and totals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "balance": { "type": "number" },
+        "totalEarned": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "lastActionRef": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "balance", "totalEarned", "totalSpent", "lastActionRef", "updatedAt"]
+    },
+    "CoinTransaction": {
+      "title": "CoinTransaction",
+      "description": "Append-only ledger record of SkillCoin movements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["welcome_bonus", "course_purchase", "course_sale", "daily_streak", "creator_view_reward", "admin_grant", "admin_deduct"] },
+        "amount": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "relatedId": { "type": "string", "maxLength": 160 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "type", "amount", "balanceAfter", "reason", "relatedId", "actorId", "createdAt"]
+    },
+    "StreakRecord": {
+      "title": "StreakRecord",
+      "description": "User daily check-in streak state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "currentStreak": { "type": "number" },
+        "longestStreak": { "type": "number" },
+        "lastClaimDate": { "type": "string", "maxLength": 20 },
+        "claimHistory": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "currentStreak", "longestStreak", "lastClaimDate", "claimHistory", "updatedAt"]
+    },
+    "RewardClaim": {
+      "title": "RewardClaim",
+      "description": "Idempotency record preventing duplicate daily or milestone rewards.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimType": { "type": "string", "enum": ["daily_streak", "creator_milestone"] },
+        "claimKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "amount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "claimType", "claimKey", "amount", "createdAt"]
+    },
+    "CourseViewEvent": {
+      "title": "CourseViewEvent",
+      "description": "Unique authenticated course view event for creator 50-view reward tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "viewerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "viewerId", "creatorId", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User safety and content moderation report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["user", "course", "skill", "message"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterId", "targetType", "targetId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Recipient-scoped activity notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["swap", "message", "course", "reward", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "read": { "type": "boolean" },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "type", "title", "body", "read", "relatedId", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Append-only audit trail for admin console commands and moderation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "maxLength": 256 },
+        "command": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "targetLabel": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "beforeBalance": { "type": "number" },
+        "afterBalance": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "adminId", "adminEmail", "command", "targetUserId", "targetLabel", "amount", "beforeBalance", "afterBalance", "reason", "createdAt"]
+    },
+    "Broadcast": {
+      "title": "Broadcast",
+      "description": "Admin-published site-wide header banner or post-credits popup announcement (plain text or Markdown).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["header", "popup"] },
+        "mode": { "type": "string", "enum": ["header", "popup"] },
+        "active": { "type": "boolean" },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 30000 },
+        "format": { "type": "string", "enum": ["text", "markdown", "sml"] },
+        "smlSource": { "type": "string", "maxLength": 16000 },
+        "audience": { "type": "string", "enum": ["all", "guests", "members", "admins"] },
+        "pinned": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "revision": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "mode", "active", "title", "message", "authorId", "revision", "updatedAt"]
+    },
+    "AnnouncementDraft": {
+      "title": "AnnouncementDraft",
+      "description": "Saved admin announcement draft supporting plain text or Markdown templates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 30000 },
+        "format": { "type": "string", "enum": ["text", "markdown", "sml"] },
+        "smlSource": { "type": "string", "maxLength": 16000 },
+        "slot": { "type": "string", "enum": ["header", "popup", "both"] },
+        "audience": { "type": "string", "enum": ["all", "guests", "members", "admins"] },
+        "pinned": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorEmail": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "format", "smlSource", "slot", "audience", "pinned", "expiresAt", "status", "authorId", "authorEmail", "createdAt", "updatedAt"]
+    },
+    "CourseLesson": {
+      "title": "CourseLesson",
+      "description": "Structured in-website course lesson with protected video/media streaming and reading notes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "contentType": { "type": "string", "enum": ["video", "article", "document", "image", "audio"] },
+        "mediaUrl": { "type": "string", "maxLength": 1000 },
+        "altMediaUrl": { "type": "string", "maxLength": 1000 },
+        "filename": { "type": "string", "maxLength": 255 },
+        "durationLabel": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 15000 },
+        "isFreePreview": { "type": "boolean" },
+        "assets": { "type": "array", "maxItems": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "creatorId", "order", "title", "contentType", "mediaUrl", "altMediaUrl", "filename", "durationLabel", "notes", "isFreePreview", "createdAt", "updatedAt"]
+    },
+    "CourseChangeRequest": {
+      "title": "CourseChangeRequest",
+      "description": "Staged pending update request for an already-approved course. Live unchanged version stays visible to learners until an Owner or Admin approves.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2400 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "price": { "type": "number" },
+        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "previewVideoUrl": { "type": "string", "maxLength": 1000 },
+        "assetUrl": { "type": "string", "maxLength": 1000 },
+        "assetFilename": { "type": "string", "maxLength": 255 },
+        "syllabusSummary": { "type": "string", "maxLength": 2000 },
+        "lessonsCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "creatorId", "creatorName", "title", "description", "category", "level", "price", "thumbnailUrl", "previewVideoUrl", "assetUrl", "assetFilename", "syllabusSummary", "lessonsCount", "status", "reviewNote", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Allowlisted administrator UIDs."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account records with email and moderation state."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Publicly discoverable creator and learner profiles."
+    },
+    "/skillCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/SkillCategory" },
+      "description": "Admin-managed categories for skills and courses."
+    },
+    "/skills/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillListing" },
+      "description": "Community skill listings with moderation status."
+    },
+    "/swapRequests/{swapId}": {
+      "schema": { "$ref": "#/entities/SwapRequest" },
+      "description": "Free peer-to-peer skill exchange requests."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Participant-scoped DM conversation headers."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Individual messages under a conversation."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Courses published by creators and moderated by admins."
+    },
+    "/courses/{courseId}/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/CourseLesson" },
+      "description": "Structured course lessons (Lesson 1, Lesson 2, ...) rendered natively in-app."
+    },
+    "/courseChangeRequests/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseChangeRequest" },
+      "description": "Pending edit requests for approved courses, visible only to the creator, Admins, and Owner."
+    },
+    "/courseChangeRequests/{courseId}/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/CourseLesson" },
+      "description": "Proposed lesson changes staged under a course change request until approved."
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Learner course enrollment records."
+    },
+    "/wallets/{userId}": {
+      "schema": { "$ref": "#/entities/Wallet" },
+      "description": "User SkillCoin wallet balance and totals."
+    },
+    "/coinTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/CoinTransaction" },
+      "description": "Immutable SkillCoin wallet ledger entries."
+    },
+    "/streaks/{userId}": {
+      "schema": { "$ref": "#/entities/StreakRecord" },
+      "description": "Daily streak tracking per user."
+    },
+    "/rewardClaims/{claimId}": {
+      "schema": { "$ref": "#/entities/RewardClaim" },
+      "description": "Idempotent reward claim records."
+    },
+    "/courseViewEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CourseViewEvent" },
+      "description": "Unique authenticated course view records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Safety and moderation reports."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Recipient-scoped notifications."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Append-only admin command audit logs."
+    },
+    "/broadcasts/{broadcastId}": {
+      "schema": { "$ref": "#/entities/Broadcast" },
+      "description": "Site-wide header and post-credits popup broadcasts managed by admin."
+    },
+    "/announcementDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/AnnouncementDraft" },
+      "description": "Admin-only saved SML and text announcement drafts."
+    }
+  }
+}

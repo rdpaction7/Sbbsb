@@ -1,0 +1,367 @@
+@import "tailwindcss";
+
+/* Hide visual side/container scrollbars while keeping scrolling active */
+html,
+body,
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+
+@layer base {
+  :root {
+    --bg-cream: #FAF7F2;
+    --bg-sand: #F3EDE2;
+    --bg-card: #FFFDF9;
+    --border-taupe: #E2D8C8;
+    --text-espresso: #231B15;
+    --text-umber: #5E5044;
+    --text-muted: #847566;
+    --accent-bronze: #8C6239;
+    --accent-olive: #4E5D42;
+  }
+
+  html,
+  body {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-cream);
+    color: var(--text-espresso);
+    overflow-x: hidden;
+    max-width: 100vw;
+    width: 100%;
+  }
+
+  #root {
+    overflow-x: hidden;
+    max-width: 100vw;
+    width: 100%;
+    min-height: 100%;
+  }
+
+  h1, h2, h3, .font-serif-display {
+    font-family: "Playfair Display", Georgia, serif;
+  }
+
+  .font-mono-tabular {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .no-media-save {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+}
+
+/* ============================================================================
+   NEON CYBERPUNK 2077 — LIQUID GLASS THEME
+   ============================================================================ */
+html[data-theme="cyberpunk"] {
+  color-scheme: dark;
+  background-color: #060814;
+}
+
+html[data-theme="cyberpunk"] body {
+  background-color: #060814;
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(0, 240, 255, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(255, 0, 128, 0.15) 0%, transparent 40%),
+    radial-gradient(circle at 75% 85%, rgba(252, 238, 10, 0.08) 0%, transparent 45%),
+    linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+  background-attachment: scroll;
+  color: #EEF6FF;
+}
+
+html[data-theme="cyberpunk"] h1,
+html[data-theme="cyberpunk"] h2,
+html[data-theme="cyberpunk"] h3,
+html[data-theme="cyberpunk"] .font-serif-display {
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  letter-spacing: -0.015em;
+  text-shadow: 0 0 18px rgba(0, 240, 255, 0.22);
+}
+
+/* Root shell background lets Night City ambient layer show through */
+html[data-theme="cyberpunk"] #root > div.bg-\[\#FAF7F2\] {
+  background-color: transparent !important;
+  color: #EEF6FF !important;
+}
+
+/* Frosted Liquid Glass Top Header */
+html[data-theme="cyberpunk"] header.bg-\[\#FAF7F2\]\/95 {
+  background: rgba(8, 12, 28, 0.78) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-color: rgba(0, 240, 255, 0.28) !important;
+  box-shadow: 0 4px 28px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(0, 240, 255, 0.18);
+}
+
+/* Fixed Bottom Mobile Nav — avoids Chromium backdrop-filter + position:fixed layer drop bug */
+html[data-theme="cyberpunk"] nav[aria-label="Mobile navigation"] {
+  position: fixed !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 50 !important;
+  transform: translate3d(0, 0, 0) !important;
+  -webkit-transform: translate3d(0, 0, 0) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: linear-gradient(180deg, rgba(11, 18, 42, 0.94) 0%, rgba(6, 10, 26, 0.98) 100%) !important;
+  border-color: rgba(0, 240, 255, 0.36) !important;
+  box-shadow: 0 -6px 26px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(0, 240, 255, 0.26);
+}
+
+/* Liquid Glass Primary Cards, Modals & Containers */
+html[data-theme="cyberpunk"] .bg-\[\#FFFDF9\],
+html[data-theme="cyberpunk"] .bg-\[\#FFFDF9\]\/90 {
+  background: linear-gradient(145deg, rgba(16, 23, 48, 0.68), rgba(10, 14, 32, 0.58)) !important;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 0 22px rgba(0, 240, 255, 0.08);
+}
+
+/* Secondary Glass Panels, Tabs & Nested Surfaces */
+html[data-theme="cyberpunk"] .bg-\[\#F3EDE2\],
+html[data-theme="cyberpunk"] .bg-\[\#F3EDE2\]\/60,
+html[data-theme="cyberpunk"] .bg-\[\#F3EDE2\]\/65,
+html[data-theme="cyberpunk"] .bg-\[\#F3EDE2\]\/45,
+html[data-theme="cyberpunk"] .bg-\[\#FAF7F2\],
+html[data-theme="cyberpunk"] .bg-\[\#FAF7F2\]\/60,
+html[data-theme="cyberpunk"] .bg-\[\#FAF7F2\]\/50,
+html[data-theme="cyberpunk"] .bg-\[\#FAF7F2\]\/40,
+html[data-theme="cyberpunk"] .bg-\[\#FAF7F2\]\/35 {
+  background: rgba(13, 20, 44, 0.62) !important;
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* Unlock position:fixed theater fallback inside Cyberpunk glass modals/cards */
+html[data-theme="cyberpunk"] .bg-\[\#FFFDF9\]:has(.video-theater-active),
+html[data-theme="cyberpunk"] .bg-\[\#FFFDF9\]\/90:has(.video-theater-active),
+html[data-theme="cyberpunk"] .bg-\[\#FAF7F2\]:has(.video-theater-active) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Nested white surfaces inside modals/forms */
+html[data-theme="cyberpunk"] .bg-white {
+  background: rgba(12, 18, 40, 0.8) !important;
+  color: #EEF6FF !important;
+  border-color: rgba(0, 240, 255, 0.25) !important;
+}
+
+/* Modal dark scrim overlays */
+html[data-theme="cyberpunk"] .bg-\[\#231B15\]\/55,
+html[data-theme="cyberpunk"] .bg-\[\#231B15\]\/50,
+html[data-theme="cyberpunk"] .bg-\[\#231B15\]\/45 {
+  background-color: rgba(2, 4, 12, 0.76) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Primary CTA Buttons -> CP2077 Electric Cyan Neon */
+html[data-theme="cyberpunk"] .bg-\[\#231B15\] {
+  background: linear-gradient(135deg, #00F0FF 0%, #2EC4FF 100%) !important;
+  color: #050814 !important;
+  border-color: rgba(0, 240, 255, 0.85) !important;
+  box-shadow: 0 0 18px rgba(0, 240, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+html[data-theme="cyberpunk"] .bg-\[\#231B15\]:hover,
+html[data-theme="cyberpunk"] .hover\:bg-\[\#3A2E25\]:hover {
+  background: linear-gradient(135deg, #42F5FF 0%, #FCEE0A 100%) !important;
+  color: #050814 !important;
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.55);
+}
+
+html[data-theme="cyberpunk"] .bg-\[\#231B15\].text-white,
+html[data-theme="cyberpunk"] .bg-\[\#231B15\].text-\[\#FAF7F2\] {
+  color: #050814 !important;
+  font-weight: 600;
+}
+
+/* Secondary Accent Buttons (Bronze -> Cyber Magenta-Purple) */
+html[data-theme="cyberpunk"] .bg-\[\#8C6239\] {
+  background: linear-gradient(135deg, #FF2A85 0%, #9D4EDD 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 16px rgba(255, 42, 133, 0.35);
+}
+
+html[data-theme="cyberpunk"] .bg-\[\#8C6239\]:hover,
+html[data-theme="cyberpunk"] .hover\:bg-\[\#75502C\]:hover,
+html[data-theme="cyberpunk"] .hover\:bg-\[\#A07244\]:hover {
+  background: linear-gradient(135deg, #FF4D9A 0%, #B86BFF 100%) !important;
+}
+
+/* Olive Success Accents -> Cyber Acid Mint */
+html[data-theme="cyberpunk"] .bg-\[\#4E5D42\] {
+  background: linear-gradient(135deg, #00F59B 0%, #00C87A 100%) !important;
+  color: #04130D !important;
+  box-shadow: 0 0 14px rgba(0, 245, 155, 0.35);
+}
+
+html[data-theme="cyberpunk"] .bg-\[\#F2F5EE\],
+html[data-theme="cyberpunk"] .bg-\[\#F4F7F1\],
+html[data-theme="cyberpunk"] .bg-\[\#E7EFE0\] {
+  background: rgba(0, 245, 155, 0.14) !important;
+  border-color: rgba(0, 245, 155, 0.4) !important;
+}
+
+/* Danger / Alert Surfaces -> Cyber Hot Pink */
+html[data-theme="cyberpunk"] .bg-\[\#FDF3EF\],
+html[data-theme="cyberpunk"] .bg-\[\#F9E3DA\] {
+  background: rgba(255, 42, 133, 0.14) !important;
+  border-color: rgba(255, 42, 133, 0.45) !important;
+}
+
+html[data-theme="cyberpunk"] .bg-\[\#A1452C\] {
+  background: linear-gradient(135deg, #FF2A85 0%, #FF5C5C 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 14px rgba(255, 42, 133, 0.35);
+}
+
+/* Borders */
+html[data-theme="cyberpunk"] .border-\[\#E2D8C8\],
+html[data-theme="cyberpunk"] .border-\[\#E2D8C8\]\/70,
+html[data-theme="cyberpunk"] .border-\[\#E2D8C8\]\/60,
+html[data-theme="cyberpunk"] .divide-\[\#E2D8C8\] > :not(:last-child),
+html[data-theme="cyberpunk"] .divide-\[\#E2D8C8\]\/60 > :not(:last-child) {
+  border-color: rgba(0, 240, 255, 0.24) !important;
+}
+
+html[data-theme="cyberpunk"] .border-\[\#8C6239\],
+html[data-theme="cyberpunk"] .border-\[\#8C6239\]\/40,
+html[data-theme="cyberpunk"] .border-\[\#8C6239\]\/30,
+html[data-theme="cyberpunk"] .border-\[\#8C6239\]\/25 {
+  border-color: rgba(0, 240, 255, 0.55) !important;
+}
+
+html[data-theme="cyberpunk"] .border-\[\#4E5D42\],
+html[data-theme="cyberpunk"] .border-\[\#4E5D42\]\/40,
+html[data-theme="cyberpunk"] .border-\[\#4E5D42\]\/30 {
+  border-color: rgba(57, 255, 156, 0.45) !important;
+}
+
+html[data-theme="cyberpunk"] .border-\[\#C86D51\]\/50,
+html[data-theme="cyberpunk"] .border-\[\#C86D51\]\/40,
+html[data-theme="cyberpunk"] .border-\[\#C86D51\]\/30 {
+  border-color: rgba(255, 42, 133, 0.55) !important;
+}
+
+html[data-theme="cyberpunk"] .bg-\[\#E2D8C8\] {
+  background-color: rgba(0, 240, 255, 0.22) !important;
+}
+
+/* Text Colors */
+html[data-theme="cyberpunk"] .text-\[\#231B15\] {
+  color: #EEF6FF !important;
+}
+
+html[data-theme="cyberpunk"] .text-\[\#5E5044\] {
+  color: #A6BEDE !important;
+}
+
+html[data-theme="cyberpunk"] .text-\[\#847566\] {
+  color: #7D98BD !important;
+}
+
+html[data-theme="cyberpunk"] .text-\[\#8C6239\] {
+  color: #00F0FF !important;
+}
+
+html[data-theme="cyberpunk"] .text-\[\#4E5D42\],
+html[data-theme="cyberpunk"] .text-\[\#324028\],
+html[data-theme="cyberpunk"] .text-\[\#3F4D34\] {
+  color: #39FF9C !important;
+}
+
+html[data-theme="cyberpunk"] .text-\[\#A1452C\],
+html[data-theme="cyberpunk"] .text-\[\#7B321C\],
+html[data-theme="cyberpunk"] .text-\[\#7B321C\]\/85 {
+  color: #FF55A3 !important;
+}
+
+html[data-theme="cyberpunk"] .text-\[\#FAF7F2\] {
+  color: #F4F9FF !important;
+}
+
+/* Form Controls */
+html[data-theme="cyberpunk"] input:not([type="range"]),
+html[data-theme="cyberpunk"] textarea,
+html[data-theme="cyberpunk"] select {
+  background-color: rgba(7, 11, 26, 0.78) !important;
+  border-color: rgba(0, 240, 255, 0.3) !important;
+  color: #EEF6FF !important;
+}
+
+html[data-theme="cyberpunk"] input::placeholder,
+html[data-theme="cyberpunk"] textarea::placeholder {
+  color: #6B84A8 !important;
+}
+
+html[data-theme="cyberpunk"] input:focus,
+html[data-theme="cyberpunk"] textarea:focus,
+html[data-theme="cyberpunk"] select:focus {
+  border-color: #00F0FF !important;
+  box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.2);
+}
+
+html[data-theme="cyberpunk"] .hover\:bg-\[\#F3EDE2\]:hover,
+html[data-theme="cyberpunk"] .hover\:bg-\[\#EAE1D2\]:hover {
+  background-color: rgba(0, 240, 255, 0.14) !important;
+}
+
+html[data-theme="cyberpunk"] .hover\:text-\[\#231B15\]:hover {
+  color: #00F0FF !important;
+}
+
+/* ============================================================================
+   LOW-END DEVICE MODE — DISABLE HEAVY BLUR, MOTION & SHADOWS
+   ============================================================================ */
+html[data-low-motion="true"] *,
+html[data-low-motion="true"] *::before,
+html[data-low-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-low-motion="true"][data-theme="cyberpunk"] body {
+  background-attachment: scroll;
+  background-image: linear-gradient(180deg, #070916 0%, #0C1026 100%);
+}
+
+html[data-low-motion="true"][data-theme="cyberpunk"] .bg-\[\#FFFDF9\],
+html[data-low-motion="true"][data-theme="cyberpunk"] .bg-\[\#FFFDF9\]\/90,
+html[data-low-motion="true"][data-theme="cyberpunk"] header.bg-\[\#FAF7F2\]\/95,
+html[data-low-motion="true"][data-theme="cyberpunk"] nav[aria-label="Mobile navigation"] {
+  background: #0F1630 !important;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

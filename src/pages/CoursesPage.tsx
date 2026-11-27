@@ -1,0 +1,1913 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  Paperclip,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  Video,
+  X,
+} from 'lucide-react';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { useToast } from '@/src/components/ui/Toast';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
+import { ProtectedVideoPlayer } from '@/src/components/ui/ProtectedVideoPlayer';
+import {
+  CourseClassroomModal,
+  inferLessonTypeFromFilename,
+} from '@/src/components/courses/CourseClassroomModal';
+import {
+  DEFAULT_CATEGORIES,
+  GENERATED_IMAGES,
+  SHOWCASE_COURSES,
+  SKILLCOIN_RULES,
+} from '@/src/lib/constants';
+import { parseCourseMetaFromDescription } from '@/src/lib/courseMeta';
+import {
+  getStorageStatus,
+  uploadMediaWithProgress,
+} from '@/src/services/apiService';
+import {
+  adminSetCourseStatus,
+  claimCreatorViewMilestone,
+  createOrUpdateCourse,
+  createSafetyReport,
+  deleteCourse,
+  discardCourseChangeRequest,
+  enrollOrPurchaseCourse,
+  listApprovedCourses,
+  listCategories,
+  listCourseLessons,
+  listCreatorCourseChangeRequests,
+  listUserEnrollments,
+  recordUniqueCourseView,
+  submitCourseChangeRequest,
+  syncCourseLessons,
+  type LessonDraftInput,
+} from '@/src/services/firestoreService';
+import type {
+  Course,
+  CourseChangeRequest,
+  CourseLevel,
+  CourseStatus,
+  Enrollment,
+  LessonAsset,
+  LessonContentType,
+  SkillCategory,
+} from '@/src/types';
+
+interface CoursesPageProps {
+  initialSelectedCourse?: Course | null;
+  onClearInitialCourse?: () => void;
+  onOpenAuth: () => void;
+}
+
+function formatCourseError(err: unknown, fallback = 'Unable to save course.'): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  if (raw.startsWith('{') && raw.includes('"error":')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string; path?: string };
+      if (parsed.error) {
+        return parsed.path ? `${parsed.error} (${parsed.path})` : parsed.error;
+      }
+    } catch {
+      // ignore non-JSON
+    }
+  }
+  return raw;
+}
+
+export function CoursesPage({
+  initialSelectedCourse,
+  onClearInitialCourse,
+  onOpenAuth,
+}: CoursesPageProps) {
+  const { user, profile, wallet, isDemo, isAdmin, isOwner, refreshUserData } = useAuth();
+  const { showToast } = useToast();
+
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [categories, setCategories] = useState<SkillCategory[]>([]);
+  const [changeRequestsMap, setChangeRequestsMap] = useState<Record<string, CourseChangeRequest>>({});
+  const [loading, setLoading] = useState(true);
+
+  const [tab, setTab] = useState<'marketplace' | 'enrolled' | 'manage'>('marketplace');
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
+  const [sortBy, setSortBy] = useState<'popular' | 'price-asc' | 'price-desc'>('popular');
+
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(initialSelectedCourse || null);
+  const [previewPendingCourse, setPreviewPendingCourse] = useState<Course | null>(null);
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
+  const [showCreatorModal, setShowCreatorModal] = useState(false);
+
+  // Confirmations
+  const [purchaseConfirm, setPurchaseConfirm] = useState<Course | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<Course | null>(null);
+  const [busyEnroll, setBusyEnroll] = useState(false);
+  const [copiedCourseId, setCopiedCourseId] = useState<string | null>(null);
+
+  const handleCopyCourseId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedCourseId(id);
+      showToast(`Copied Course ID: ${id}`, 'info');
+      setTimeout(() => setCopiedCourseId(null), 2000);
+    } catch {
+      showToast(`Course ID: ${id}`, 'info');
+    }
+  };
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      const [cList, catList, eList, crList] = await Promise.all([
+        listApprovedCourses(user?.uid),
+        listCategories(),
+        user ? listUserEnrollments(user.uid) : Promise.resolve([]),
+        user ? listCreatorCourseChangeRequests(user.uid) : Promise.resolve([]),
+      ]);
+      setCourses(cList);
+      setCategories(catList);
+      setEnrollments(eList);
+      const map: Record<string, CourseChangeRequest> = {};
+      crList.forEach((cr) => {
+        map[cr.courseId] = cr;
+      });
+      setChangeRequestsMap(map);
+    } catch {
+      setCourses([]);
+      setCategories(DEFAULT_CATEGORIES.map((c) => ({ ...c, createdAt: null, updatedAt: null })));
+      setChangeRequestsMap({});
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAll();
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (initialSelectedCourse) {
+      setSelectedCourse(initialSelectedCourse);
+    }
+  }, [initialSelectedCourse]);
+
+  const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
+  const combinedCourses = [
+    ...courses,
+    ...SHOWCASE_COURSES.filter((sc) => !courses.some((rc) => rc.id === sc.id)),
+  ];
+
+  const marketplaceCourses = combinedCourses
+    .filter((c) => c.status === 'approved')
+    .filter((c) => {
+      if (categoryFilter !== 'All' && c.category !== categoryFilter) return false;
+      if (priceFilter === 'free' && c.price !== 0) return false;
+      if (priceFilter === 'paid' && c.price === 0) return false;
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        c.title.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q) ||
+        c.creatorName.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      if (sortBy === 'price-asc') return a.price - b.price;
+      if (sortBy === 'price-desc') return b.price - a.price;
+      return (b.enrollmentsCount || 0) - (a.enrollmentsCount || 0);
+    });
+
+  const enrolledCoursesList = combinedCourses.filter((c) => enrolledCourseIds.has(c.id));
+  const myCreatedCourses = courses.filter((c) => user && c.creatorId === user.uid);
+
+  const handleOpenCourse = async (course: Course) => {
+    setSelectedCourse(course);
+    if (user && !course.id.startsWith('showcase-') && course.status === 'approved') {
+      const recorded = await recordUniqueCourseView(course.id, user.uid);
+      if (recorded) {
+        setCourses((prev) =>
+          prev.map((c) =>
+            c.id === course.id ? { ...c, uniqueViewsCount: (c.uniqueViewsCount || 0) + 1 } : c
+          )
+        );
+        setSelectedCourse((prev) =>
+          prev && prev.id === course.id
+            ? { ...prev, uniqueViewsCount: (prev.uniqueViewsCount || 0) + 1 }
+            : prev
+        );
+      }
+    }
+  };
+
+  const handleEnrollOrPurchase = async (course: Course) => {
+    if (!user) {
+      onOpenAuth();
+      return;
+    }
+    if (isDemo) {
+      showToast('Demo Explorer cannot purchase or enroll in live courses. Sign in to continue.', 'error');
+      return;
+    }
+    if (course.id.startsWith('showcase-')) {
+      showToast(
+        course.price === 0
+          ? 'Previewing free showcase curriculum.'
+          : 'Showcase courses are read-only previews. Publish or purchase live community courses!',
+        'info'
+      );
+      return;
+    }
+    if (course.status !== 'approved') {
+      showToast(
+        course.status === 'pending'
+          ? 'This course is awaiting admin approval and cannot be purchased or enrolled in yet.'
+          : 'This course is not approved for enrollment.',
+        'error'
+      );
+      return;
+    }
+    if (course.price > 0) {
+      setPurchaseConfirm(course);
+      return;
+    }
+    await executeEnrollment(course);
+  };
+
+  const executeEnrollment = async (course: Course) => {
+    if (!user || busyEnroll) return;
+    setBusyEnroll(true);
+    try {
+      await enrollOrPurchaseCourse(course.id, user.uid);
+      showToast(
+        course.price === 0
+          ? `Enrolled in "${course.title}" for free.`
+          : `Purchased "${course.title}" for ${course.price} SkillCoins.`,
+        'success'
+      );
+      setPurchaseConfirm(null);
+      await loadAll();
+      await refreshUserData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Enrollment failed.', 'error');
+    } finally {
+      setBusyEnroll(false);
+    }
+  };
+
+  const handleClaimCreatorReward = async (course: Course) => {
+    if (!user) return;
+    try {
+      const res = await claimCreatorViewMilestone(course.id, user.uid);
+      showToast(`Claimed +1 SkillCoin for reaching ${res.milestone * 50} unique views!`, 'success');
+      await loadAll();
+      await refreshUserData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Cannot claim milestone yet.', 'error');
+    }
+  };
+
+  const handleDeleteCourse = async () => {
+    if (!deleteConfirm) return;
+    try {
+      await deleteCourse(deleteConfirm.id);
+      showToast('Course removed.', 'success');
+      setDeleteConfirm(null);
+      setSelectedCourse(null);
+      await loadAll();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to delete course.', 'error');
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-7xl min-w-0 px-4 py-8 pb-24 sm:px-6 sm:pb-12 lg:px-8">
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-4 border-b border-[#E2D8C8] pb-6 md:flex-row md:items-end">
+        <div>
+          <h1 className="font-serif-display text-3xl font-semibold text-[#231B15]">
+            Course Marketplace
+          </h1>
+          <p className="mt-1 text-sm text-[#5E5044]">
+            Free open courses and creator-published classes priced from 1 to 50 SkillCoins.
+          </p>
+        </div>
+
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="grid w-full grid-cols-3 gap-1 rounded-lg bg-[#F3EDE2] p-1 sm:inline-flex sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setTab('marketplace')}
+              className={`min-h-[38px] truncate whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3 ${
+                tab === 'marketplace' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044]'
+              }`}
+            >
+              Browse All
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('enrolled')}
+              className={`min-h-[38px] truncate whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3 ${
+                tab === 'enrolled' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044]'
+              }`}
+            >
+              Library ({enrolledCoursesList.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('manage')}
+              className={`min-h-[38px] truncate whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3 ${
+                tab === 'manage' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044]'
+              }`}
+            >
+              Manage ({myCreatedCourses.length})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!user) {
+                onOpenAuth();
+                return;
+              }
+              if (isDemo) {
+                showToast('Demo Explorer cannot publish or upload courses.', 'error');
+                return;
+              }
+              setEditingCourse(null);
+              setShowCreatorModal(true);
+            }}
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#231B15] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#3A2E25] sm:w-auto"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Publish Course
+          </button>
+        </div>
+      </div>
+
+      {/* Filters for Marketplace */}
+      {tab === 'marketplace' && (
+        <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+          <div className="relative w-full lg:max-w-md lg:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#847566]" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search courses, instructors, or topics..."
+              aria-label="Search courses"
+              className="min-h-[42px] w-full rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] py-2 pl-9 pr-3 text-sm text-[#231B15] focus:border-[#8C6239] focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <select
+              aria-label="Filter by category"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="min-h-[40px] w-full min-w-0 rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] px-3 py-2 text-xs font-medium text-[#231B15] sm:w-auto"
+            >
+              <option value="All">All Categories</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.name}>{c.name}</option>
+              ))}
+            </select>
+
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <select
+                aria-label="Filter by price"
+                value={priceFilter}
+                onChange={(e) => setPriceFilter(e.target.value as 'all' | 'free' | 'paid')}
+                className="min-h-[40px] w-full min-w-0 rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] px-3 py-2 text-xs font-medium text-[#231B15] sm:w-auto"
+              >
+                <option value="all">All Prices</option>
+                <option value="free">Free Courses</option>
+                <option value="paid">Paid (1–50 SC)</option>
+              </select>
+
+              <select
+                aria-label="Sort courses"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'popular' | 'price-asc' | 'price-desc')}
+                className="min-h-[40px] w-full min-w-0 rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] px-3 py-2 text-xs font-medium text-[#231B15] sm:w-auto"
+              >
+                <option value="popular">Most Enrolled</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Course Lists */}
+      {loading ? (
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="h-72 animate-pulse rounded-xl border border-[#E2D8C8] bg-[#F3EDE2]/60" />
+          ))}
+        </div>
+      ) : tab === 'marketplace' ? (
+        marketplaceCourses.length === 0 ? (
+          <div className="mt-10 rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-10 text-center">
+            <p className="font-serif-display text-xl text-[#231B15]">No courses match these filters</p>
+            <p className="mt-1 text-sm text-[#5E5044]">Try broadening your search or category filter.</p>
+          </div>
+        ) : (
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {marketplaceCourses.map((course) => {
+              const enrolled = enrolledCourseIds.has(course.id);
+              const isOwnerUser = user?.uid === course.creatorId;
+              const { cleanDescription, approvedByFromDesc } = parseCourseMetaFromDescription(course.description);
+              return (
+                <article
+                  key={course.id}
+                  className="flex flex-col overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FFFDF9]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenCourse(course)}
+                    className="aspect-[4/3] w-full overflow-hidden bg-[#F3EDE2] text-left"
+                  >
+                    <img
+                      src={course.thumbnailUrl || GENERATED_IMAGES.designCraft}
+                      alt={course.title}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                    />
+                  </button>
+                  <div className="flex flex-1 flex-col justify-between p-5">
+                    <div>
+                      <p className="text-xs text-[#847566]">
+                        <span>{course.category}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>{course.level}</span>
+                        {enrolled && (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-medium text-[#4E5D42]">Enrolled</span>
+                          </>
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenCourse(course)}
+                        className="mt-1.5 text-left font-serif-display text-xl font-semibold leading-snug text-[#231B15] hover:text-[#8C6239]"
+                      >
+                        {course.title}
+                      </button>
+
+                      {/* Course ID & Approved By Badges */}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleCopyCourseId(course.id);
+                          }}
+                          title="Click to copy Course ID for admin commands (/approvecourse, /suspendcourse, /deletecourse, /denycourse)"
+                          className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#8C6239]/40 bg-[#F3EDE2] px-2 py-0.5 text-[10px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
+                        >
+                          {copiedCourseId === course.id ? (
+                            <Check className="h-3 w-3 text-[#4E5D42]" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          <span>ID: {course.id}</span>
+                        </button>
+                        {approvedByFromDesc && (
+                          <span className="inline-flex items-center rounded border border-[#4E5D42]/30 bg-[#F4F7F1] px-2 py-0.5 text-[10px] font-medium text-[#3F4D34]">
+                            Approved by: {approvedByFromDesc}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="mt-2 line-clamp-2 text-sm text-[#5E5044]">{cleanDescription}</p>
+                    </div>
+
+                    <div>
+                      {/* Admin/Owner Quick Action Bar */}
+                      {(isAdmin || isOwner) && (
+                        <div className="mt-4 flex flex-wrap items-center gap-1 border-t border-[#E2D8C8]/60 pt-2.5 text-[10px]">
+                          <span className="font-semibold text-[#8C6239]">Admin:</span>
+                          {course.status !== 'approved' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const approver = isOwner ? 'Owner' : (profile?.displayName || user?.email || 'Admin');
+                                  await adminSetCourseStatus(course.id, 'approved', approver);
+                                  showToast(`Approved "${course.title}".`, 'success');
+                                  await loadAll();
+                                }}
+                                className="rounded bg-[#4E5D42] px-2 py-0.5 font-medium text-white hover:bg-[#3F4D34]"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await adminSetCourseStatus(course.id, 'rejected');
+                                  showToast(`Denied "${course.title}".`, 'info');
+                                  await loadAll();
+                                }}
+                                className="rounded border border-[#C86D51]/40 bg-[#FDF3EF] px-2 py-0.5 font-medium text-[#A1452C] hover:bg-[#F9E3DA]"
+                              >
+                                Deny
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await adminSetCourseStatus(course.id, 'suspended');
+                              showToast(`Suspended "${course.title}".`, 'info');
+                              await loadAll();
+                            }}
+                            className="rounded border border-[#E2D8C8] px-2 py-0.5 text-[#5E5044] hover:bg-[#F3EDE2]"
+                          >
+                            Suspend
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirm(course)}
+                            className="rounded border border-[#C86D51]/40 px-2 py-0.5 text-[#A1452C] hover:bg-[#FDF3EF]"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex items-center justify-between border-t border-[#E2D8C8]/70 pt-3.5">
+                        <div>
+                          <p className="text-xs font-medium text-[#231B15]">{course.creatorName}</p>
+                          <p className="font-mono-tabular text-xs text-[#847566]">
+                            {course.uniqueViewsCount} views · {course.enrollmentsCount} enrolled
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenCourse(course)}
+                          className="shrink-0 rounded-lg bg-[#231B15] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#3A2E25]"
+                        >
+                          {isOwnerUser ? 'Manage' : enrolled ? 'Open' : course.price === 0 ? 'Free' : `${course.price} SC`}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : tab === 'enrolled' ? (
+        !user ? (
+          <div className="mt-10 rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-10 text-center">
+            <p className="font-serif-display text-xl text-[#231B15]">Sign in to view your enrolled library</p>
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="mt-4 rounded-lg bg-[#231B15] px-4 py-2 text-sm font-medium text-white"
+            >
+              Sign In
+            </button>
+          </div>
+        ) : enrolledCoursesList.length === 0 ? (
+          <div className="mt-10 rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-10 text-center">
+            <p className="font-serif-display text-xl text-[#231B15]">Your library is empty</p>
+            <p className="mt-1 text-sm text-[#5E5044]">Enroll in any free or SkillCoin course to access its studio materials.</p>
+          </div>
+        ) : (
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {enrolledCoursesList.map((course) => (
+              <article key={course.id} className="overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FFFDF9] p-5">
+                <p className="text-xs text-[#4E5D42] font-medium">Enrolled · {course.category}</p>
+                <h2 className="mt-1.5 font-serif-display text-xl font-semibold text-[#231B15]">{course.title}</h2>
+                <p className="mt-1 text-xs text-[#5E5044]">By {course.creatorName}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenCourse(course)}
+                  className="mt-4 rounded-lg bg-[#231B15] px-4 py-2 text-xs font-medium text-white"
+                >
+                  Open Course Materials
+                </button>
+              </article>
+            ))}
+          </div>
+        )
+      ) : (
+        /* Manage Courses Tab (Course Owners) */
+        !user || isDemo ? (
+          <div className="mt-10 rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-10 text-center">
+            <p className="font-serif-display text-xl text-[#231B15]">Creator Studio requires a signed-in account</p>
+            <p className="mt-1 text-sm text-[#5E5044]">Demo Explorer cannot publish or manage courses.</p>
+          </div>
+        ) : myCreatedCourses.length === 0 ? (
+          <div className="mt-10 rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-10 text-center">
+            <p className="font-serif-display text-xl text-[#231B15]">No published courses yet</p>
+            <p className="mt-1 text-sm text-[#5E5044]">Publish a course and earn 1 SkillCoin for every 50 unique views.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCourse(null);
+                setShowCreatorModal(true);
+              }}
+              className="mt-4 rounded-lg bg-[#231B15] px-4 py-2 text-sm font-medium text-white"
+            >
+              Create Your First Course
+            </button>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-4">
+            {myCreatedCourses.map((course) => {
+              const nextMilestone = (course.rewardedMilestones || 0) + 1;
+              const requiredViews = nextMilestone * SKILLCOIN_RULES.CREATOR_VIEWS_PER_COIN;
+              const eligible = (course.uniqueViewsCount || 0) >= requiredViews;
+              const changeReq = changeRequestsMap[course.id];
+              const hasPendingEdit = course.status === 'approved' && changeReq?.status === 'pending';
+              const hasDeclinedEdit = course.status === 'approved' && changeReq?.status === 'rejected';
+              return (
+                <div
+                  key={course.id}
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-[#E2D8C8] bg-[#FFFDF9] p-5 md:flex-row md:items-center"
+                >
+                  <div>
+                    <p className="text-xs text-[#847566]">
+                      Status:{' '}
+                      <span className="font-semibold text-[#8C6239]">
+                        {course.status === 'pending'
+                          ? 'pending approval (hidden from others)'
+                          : course.status === 'draft'
+                          ? 'draft (hidden from others)'
+                          : course.status}
+                      </span>
+                      <span aria-hidden="true"> · </span>
+                      <span>{course.price === 0 ? 'Free' : `${course.price} SC`}</span>
+                      <span aria-hidden="true"> · </span>
+                      <span className="font-mono-tabular">
+                        {course.uniqueViewsCount} unique views ({course.rewardedMilestones} coins claimed)
+                      </span>
+                    </p>
+                    <h2 className="mt-1 font-serif-display text-xl font-semibold text-[#231B15]">{course.title}</h2>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyCourseId(course.id)}
+                        title="Click to copy Course ID for admin commands (/approvecourse, /suspendcourse, /deletecourse, /denycourse)"
+                        className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#8C6239]/40 bg-[#F3EDE2] px-2 py-0.5 text-[10px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
+                      >
+                        {copiedCourseId === course.id ? (
+                          <Check className="h-3 w-3 text-[#4E5D42]" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>ID: {course.id}</span>
+                      </button>
+                    </div>
+                    {hasPendingEdit && (
+                      <p className="mt-1.5 text-xs font-medium text-[#8C6239]">
+                        Edit request pending Owner &amp; Admin review — learners still see the unchanged live version until approved.
+                      </p>
+                    )}
+                    {hasDeclinedEdit && (
+                      <p className="mt-1.5 text-xs text-[#A1452C]">
+                        Last edit request was declined{changeReq.reviewNote ? ` (${changeReq.reviewNote})` : ''}. The previous approved course remains live.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!eligible}
+                      onClick={() => void handleClaimCreatorReward(course)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#4E5D42]/40 bg-[#F2F5EE] px-3 py-1.5 text-xs font-medium text-[#324028] disabled:opacity-45"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {eligible ? 'Claim +1 SC Milestone' : `${course.uniqueViewsCount}/${requiredViews} Views`}
+                    </button>
+                    {hasPendingEdit && changeReq && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewPendingCourse({
+                              ...course,
+                              title: changeReq.title,
+                              description: changeReq.description,
+                              category: changeReq.category,
+                              level: changeReq.level,
+                              price: changeReq.price,
+                              thumbnailUrl: changeReq.thumbnailUrl,
+                              previewVideoUrl: changeReq.previewVideoUrl,
+                              assetUrl: changeReq.assetUrl,
+                              assetFilename: changeReq.assetFilename,
+                              syllabusSummary: changeReq.syllabusSummary,
+                            })
+                          }
+                          className="rounded-lg border border-[#8C6239]/40 bg-[#F3EDE2] px-3 py-1.5 text-xs font-medium text-[#8C6239] hover:bg-[#EAE1D2]"
+                        >
+                          Preview Pending Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await discardCourseChangeRequest(course.id);
+                            showToast('Discarded pending edit request. Live course stays unchanged.', 'info');
+                            await loadAll();
+                          }}
+                          className="rounded-lg border border-[#E2D8C8] px-3 py-1.5 text-xs text-[#5E5044] hover:text-[#231B15]"
+                        >
+                          Discard Edit
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCourse(course);
+                        setShowCreatorModal(true);
+                      }}
+                      className="rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#231B15] hover:bg-[#F3EDE2]"
+                    >
+                      {hasPendingEdit ? 'Edit Pending Request' : 'Manage Course'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirm(course)}
+                      className="rounded-lg border border-[#C86D51]/40 px-2.5 py-1.5 text-xs text-[#A1452C] hover:bg-[#FDF3EF]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {/* Course Classroom Modal (In-Website Lesson 1..N Viewer) */}
+      {selectedCourse && (
+        <CourseClassroomModal
+          course={selectedCourse}
+          isEnrolled={enrolledCourseIds.has(selectedCourse.id)}
+          isOwner={user?.uid === selectedCourse.creatorId}
+          isAdmin={isAdmin}
+          isDemo={isDemo}
+          viewerLabel={profile?.username || profile?.displayName || user?.email?.split('@')[0] || 'member'}
+          walletBalance={wallet?.balance ?? 0}
+          onClose={() => {
+            setSelectedCourse(null);
+            onClearInitialCourse?.();
+          }}
+          onEnroll={() => void handleEnrollOrPurchase(selectedCourse)}
+          onManage={() => {
+            setEditingCourse(selectedCourse);
+            setSelectedCourse(null);
+            setShowCreatorModal(true);
+          }}
+          onReport={async (reason, details) => {
+            if (!user || isDemo) {
+              showToast('Sign in with a real account to submit a report.', 'error');
+              return;
+            }
+            try {
+              await createSafetyReport({
+                reporterId: user.uid,
+                targetType: 'course',
+                targetId: selectedCourse.id,
+                reason,
+                details,
+              });
+              showToast('Report submitted for moderator review.', 'success');
+            } catch (err) {
+              showToast(err instanceof Error ? err.message : 'Unable to submit report.', 'error');
+            }
+          }}
+        />
+      )}
+
+      {/* Creator Preview of Pending Change Request */}
+      {previewPendingCourse && (
+        <CourseClassroomModal
+          course={previewPendingCourse}
+          isEnrolled={true}
+          isOwner={true}
+          isAdmin={isAdmin}
+          isDemo={false}
+          viewerLabel={profile?.username || profile?.displayName || user?.email?.split('@')[0] || 'creator'}
+          walletBalance={wallet?.balance ?? 0}
+          lessonsSource="courseChangeRequests"
+          previewBanner="You are previewing your pending edit request. Learners still see the unchanged live version until the Owner or an Admin approves these changes."
+          onClose={() => setPreviewPendingCourse(null)}
+          onEnroll={() => {}}
+          onManage={() => {
+            const live = courses.find((c) => c.id === previewPendingCourse.id) || previewPendingCourse;
+            setPreviewPendingCourse(null);
+            setEditingCourse(live);
+            setShowCreatorModal(true);
+          }}
+          onReport={async () => {}}
+        />
+      )}
+
+      {/* Course Creator / Editor Modal */}
+      {showCreatorModal && user && (
+        <CourseCreatorModal
+          initial={editingCourse}
+          pendingChangeReq={editingCourse ? changeRequestsMap[editingCourse.id] || null : null}
+          creatorId={user.uid}
+          creatorName={profile?.displayName || user.displayName || 'Creator'}
+          isAdmin={isAdmin}
+          isOwner={isOwner}
+          categories={categories}
+          onClose={() => {
+            setShowCreatorModal(false);
+            setEditingCourse(null);
+          }}
+          onSaved={async () => {
+            setShowCreatorModal(false);
+            setEditingCourse(null);
+            await loadAll();
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={Boolean(purchaseConfirm)}
+        title="Confirm Course Purchase"
+        description={
+          purchaseConfirm
+            ? `Spend ${purchaseConfirm.price} SkillCoins to unlock "${purchaseConfirm.title}"? Your current balance is ${wallet?.balance ?? 0} SC.`
+            : ''
+        }
+        confirmLabel={`Pay ${purchaseConfirm?.price ?? 0} SkillCoins`}
+        busy={busyEnroll}
+        onConfirm={() => purchaseConfirm && void executeEnrollment(purchaseConfirm)}
+        onCancel={() => setPurchaseConfirm(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteConfirm)}
+        title="Delete Course"
+        description={`Permanently delete "${deleteConfirm?.title}"? Existing enrollments will remain in the ledger.`}
+        confirmLabel="Delete Course"
+        tone="danger"
+        onConfirm={() => void handleDeleteCourse()}
+        onCancel={() => setDeleteConfirm(null)}
+      />
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Course Creator Modal (Gallery & Device Media Upload + Multi-Lesson Builder)
+// -----------------------------------------------------------------------------
+interface EditableLessonDraft extends LessonDraftInput {
+  localKey: string;
+}
+
+function makeEmptyLessonDraft(index: number): EditableLessonDraft {
+  return {
+    localKey: `draft_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    title: index === 0 ? 'Introduction & Studio Setup' : `Lesson ${index + 1} Topic`,
+    contentType: 'video',
+    mediaUrl: '',
+    altMediaUrl: '',
+    filename: '',
+    durationLabel: '',
+    notes: '',
+    isFreePreview: index === 0,
+    assets: [],
+  };
+}
+
+function CourseCreatorModal({
+  initial,
+  pendingChangeReq,
+  creatorId,
+  creatorName,
+  isAdmin,
+  isOwner,
+  categories,
+  onClose,
+  onSaved,
+}: {
+  initial: Course | null;
+  pendingChangeReq: CourseChangeRequest | null;
+  creatorId: string;
+  creatorName: string;
+  isAdmin: boolean;
+  isOwner: boolean;
+  categories: SkillCategory[];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const { showToast } = useToast();
+
+  const isEditingApprovedCourse = Boolean(initial && initial.status === 'approved');
+  const requiresChangeApproval = Boolean(isEditingApprovedCourse && !isOwner);
+  const seedFromPending =
+    isEditingApprovedCourse && pendingChangeReq && pendingChangeReq.status === 'pending'
+      ? pendingChangeReq
+      : null;
+
+  const [title, setTitle] = useState(seedFromPending?.title ?? initial?.title ?? '');
+  const [description, setDescription] = useState(seedFromPending?.description ?? initial?.description ?? '');
+  const [category, setCategory] = useState(
+    seedFromPending?.category ?? initial?.category ?? categories[0]?.name ?? 'Design & Typography'
+  );
+  const [level, setLevel] = useState<CourseLevel>(seedFromPending?.level ?? initial?.level ?? 'Beginner');
+  const [price, setPrice] = useState<number>(seedFromPending?.price ?? initial?.price ?? 0);
+  const [thumbnailUrl, setThumbnailUrl] = useState(
+    seedFromPending?.thumbnailUrl ?? initial?.thumbnailUrl ?? GENERATED_IMAGES.designCraft
+  );
+  const [thumbnailName, setThumbnailName] = useState(
+    (seedFromPending?.thumbnailUrl || initial?.thumbnailUrl) ? 'Current cover image' : 'Default studio cover'
+  );
+  const [previewVideoUrl, setPreviewVideoUrl] = useState(
+    seedFromPending?.previewVideoUrl ?? initial?.previewVideoUrl ?? ''
+  );
+  const [previewVideoName, setPreviewVideoName] = useState(
+    (seedFromPending?.previewVideoUrl || initial?.previewVideoUrl) ? 'Uploaded preview video' : ''
+  );
+  const [assetUrl] = useState(seedFromPending?.assetUrl ?? initial?.assetUrl ?? '');
+  const [assetFilename] = useState(seedFromPending?.assetFilename ?? initial?.assetFilename ?? '');
+  const [syllabusSummary, setSyllabusSummary] = useState(
+    seedFromPending?.syllabusSummary ?? initial?.syllabusSummary ?? ''
+  );
+  const [saveAsDraft, setSaveAsDraft] = useState(initial?.status === 'draft');
+
+  const [lessons, setLessons] = useState<EditableLessonDraft[]>([makeEmptyLessonDraft(0)]);
+  const [loadingLessons, setLoadingLessons] = useState(Boolean(initial?.id));
+
+  const [storageReady, setStorageReady] = useState<boolean | null>(null);
+  const [uploadingTarget, setUploadingTarget] = useState<string | null>(null);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    getStorageStatus()
+      .then((info) => setStorageReady(info.ready))
+      .catch(() => setStorageReady(null));
+  }, []);
+
+  useEffect(() => {
+    if (!initial?.id) return;
+    let active = true;
+    setLoadingLessons(true);
+    const loadLessons = async () => {
+      if (seedFromPending) {
+        const staged = await listCourseLessons(initial.id, true, 'courseChangeRequests', creatorId);
+        if (staged.length > 0) return staged;
+      }
+      return listCourseLessons(initial.id, true, 'courses', creatorId);
+    };
+    loadLessons()
+      .then((existing) => {
+        if (!active) return;
+        if (existing.length > 0) {
+          setLessons(
+            existing.map((l) => ({
+              localKey: l.id,
+              id: l.id,
+              title: l.title,
+              contentType: l.contentType,
+              mediaUrl: l.mediaUrl,
+              altMediaUrl: l.altMediaUrl || '',
+              filename: l.filename,
+              durationLabel: l.durationLabel,
+              notes: l.notes,
+              isFreePreview: l.isFreePreview,
+              assets: l.assets || [],
+            }))
+          );
+        } else {
+          // Convert legacy asset/preview fields into editable Lesson 1 / Lesson 2 rows
+          const seeded: EditableLessonDraft[] = [];
+          if (initial.previewVideoUrl) {
+            seeded.push({
+              localKey: 'legacy_preview',
+              title: 'Course Introduction & Preview',
+              contentType: 'video',
+              mediaUrl: initial.previewVideoUrl,
+              altMediaUrl: '',
+              filename: 'Preview video',
+              durationLabel: 'Preview',
+              notes: initial.description,
+              isFreePreview: true,
+            });
+          }
+          if (initial.assetUrl) {
+            seeded.push({
+              localKey: 'legacy_asset',
+              title: initial.assetFilename
+                ? initial.assetFilename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
+                : 'Core Studio Lesson',
+              contentType: inferLessonTypeFromFilename(initial.assetFilename, initial.assetUrl),
+              mediaUrl: initial.assetUrl,
+              altMediaUrl: '',
+              filename: initial.assetFilename,
+              durationLabel: 'Main Lesson',
+              notes: initial.syllabusSummary || initial.description,
+              isFreePreview: initial.price === 0,
+            });
+          }
+          setLessons(seeded.length > 0 ? seeded : [makeEmptyLessonDraft(0)]);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingLessons(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initial]);
+
+  const handleCourseUpload = async (file: File, slot: 'thumbnail' | 'preview') => {
+    setUploadError(null);
+    setUploadingTarget(slot);
+    setUploadPct(2);
+    try {
+      const result = await uploadMediaWithProgress(file, setUploadPct);
+      if (slot === 'thumbnail') {
+        setThumbnailUrl(result.url);
+        setThumbnailName(result.filename);
+      } else {
+        setPreviewVideoUrl(result.url);
+        setPreviewVideoName(result.filename);
+      }
+      showToast(`Uploaded "${result.filename}" to SkillSwap Storage.`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Upload failed.';
+      setUploadError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setUploadingTarget(null);
+      setUploadPct(0);
+    }
+  };
+
+  const handleLessonMediaUpload = async (
+    file: File,
+    localKey: string,
+    variant: 'primary' | 'alt'
+  ) => {
+    setUploadError(null);
+    const targetKey = `${localKey}:${variant}`;
+    setUploadingTarget(targetKey);
+    setUploadPct(2);
+    try {
+      const result = await uploadMediaWithProgress(file, setUploadPct);
+      setLessons((prev) =>
+        prev.map((l) => {
+          if (l.localKey !== localKey) return l;
+          if (variant === 'alt') {
+            return { ...l, altMediaUrl: result.url };
+          }
+          const inferredType = inferLessonTypeFromFilename(result.filename, result.url);
+          return {
+            ...l,
+            mediaUrl: result.url,
+            filename: result.filename,
+            contentType:
+              l.contentType === 'article' && file.type
+                ? inferredType
+                : l.contentType,
+          };
+        })
+      );
+      showToast(`Uploaded "${result.filename}" to Lesson.`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lesson media upload failed.';
+      setUploadError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setUploadingTarget(null);
+      setUploadPct(0);
+    }
+  };
+
+  const handleLessonAssetUpload = async (file: File, localKey: string) => {
+    setUploadError(null);
+    const targetKey = `${localKey}:asset`;
+    setUploadingTarget(targetKey);
+    setUploadPct(2);
+    try {
+      const result = await uploadMediaWithProgress(file, setUploadPct);
+      const inferredType = inferLessonTypeFromFilename(result.filename, result.url);
+      const newAsset: LessonAsset = {
+        id: `asset_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: result.filename || file.name,
+        url: result.url,
+        size: file.size,
+        type: inferredType,
+      };
+      setLessons((prev) =>
+        prev.map((l) => {
+          if (l.localKey !== localKey) return l;
+          const currentAssets = l.assets || [];
+          if (currentAssets.length >= 10) {
+            throw new Error('Maximum 10 assets per lesson reached.');
+          }
+          return {
+            ...l,
+            assets: [...currentAssets, newAsset],
+          };
+        })
+      );
+      showToast(`Added asset "${result.filename}" to Lesson.`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Asset upload failed.';
+      setUploadError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setUploadingTarget(null);
+      setUploadPct(0);
+    }
+  };
+
+  const removeLessonAsset = (localKey: string, assetId: string) => {
+    setLessons((prev) =>
+      prev.map((l) => {
+        if (l.localKey !== localKey) return l;
+        return {
+          ...l,
+          assets: (l.assets || []).filter((a) => a.id !== assetId),
+        };
+      })
+    );
+  };
+
+  const updateLesson = (localKey: string, patch: Partial<EditableLessonDraft>) => {
+    setLessons((prev) => prev.map((l) => (l.localKey === localKey ? { ...l, ...patch } : l)));
+  };
+
+  const moveLesson = (index: number, delta: -1 | 1) => {
+    setLessons((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(index, 1);
+      copy.splice(target, 0, item);
+      return copy;
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (price < 0 || price > SKILLCOIN_RULES.MAX_COURSE_PRICE) {
+      showToast('Course price must be 0 (free) or between 1 and 50 SkillCoins.', 'error');
+      return;
+    }
+    const validLessons = lessons.filter((l) => l.title.trim().length >= 2);
+    if (validLessons.length === 0) {
+      showToast('Add at least Lesson 1 with a title so learners can view your course inside the website.', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      const generatedSyllabus = validLessons
+        .map((l, idx) => `Lesson ${idx + 1}: ${l.title.trim()}`)
+        .join(' · ')
+        .slice(0, 2000);
+
+      if (requiresChangeApproval && initial) {
+        await submitCourseChangeRequest({
+          courseId: initial.id,
+          creatorId,
+          creatorName,
+          title,
+          description,
+          category,
+          level,
+          price,
+          thumbnailUrl,
+          previewVideoUrl,
+          assetUrl,
+          assetFilename,
+          syllabusSummary: syllabusSummary.trim() || generatedSyllabus,
+          lessons: validLessons,
+        });
+        showToast(
+          'Edit request sent to Owner & Admins. Learners will continue seeing the unchanged course until approved.',
+          'success'
+        );
+        await onSaved();
+        return;
+      }
+
+      const keepApproved = Boolean(initial && initial.status === 'approved' && isOwner && isAdmin);
+      const status: CourseStatus = saveAsDraft ? 'draft' : keepApproved ? 'approved' : 'pending';
+
+      const courseId = await createOrUpdateCourse({
+        courseId: initial?.id,
+        creatorId,
+        creatorName,
+        title,
+        description,
+        category,
+        level,
+        price,
+        thumbnailUrl,
+        previewVideoUrl,
+        assetUrl,
+        assetFilename,
+        syllabusSummary: syllabusSummary.trim() || generatedSyllabus,
+        status,
+      });
+
+      await syncCourseLessons(courseId, creatorId, validLessons, !initial?.id);
+
+      showToast(
+        saveAsDraft
+          ? 'Course & lessons saved as private draft (hidden from other users).'
+          : status === 'approved'
+          ? 'Approved course & lessons updated.'
+          : 'Approval request sent to Owner & Admins. Nobody else can see, view, or buy this course until approved.',
+        'success'
+      );
+      await onSaved();
+    } catch (err) {
+      showToast(formatCourseError(err, 'Unable to save course.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#231B15]/55 sm:items-center sm:p-6"
+    >
+      <div className="relative max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-5 shadow-xl sm:max-h-[90vh] sm:rounded-2xl sm:p-8">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close course editor"
+          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-lg text-[#5E5044] hover:bg-[#F3EDE2]"
+        >
+          <X className="h-4 w-4" />
+        </button>
+
+        <h2 className="pr-10 font-serif-display text-2xl font-semibold text-[#231B15]">
+          {requiresChangeApproval
+            ? 'Request Course Changes'
+            : initial
+            ? 'Manage Course & Lessons'
+            : 'Publish a Course'}
+        </h2>
+        {initial?.id && (
+          <div className="mt-2 flex items-center gap-2">
+            <span className="font-mono-tabular inline-flex items-center gap-1.5 rounded-md border border-[#8C6239]/40 bg-[#F3EDE2] px-2.5 py-1 text-xs text-[#8C6239]">
+              Course ID: <strong className="text-[#231B15]">{initial.id}</strong>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(initial.id);
+                  showToast(`Copied Course ID: ${initial.id}`, 'info');
+                }}
+                className="p-0.5 text-[#8C6239] hover:text-[#231B15]"
+                title="Copy Course ID"
+              >
+                <Copy className="h-3 w-3" />
+              </button>
+            </span>
+          </div>
+        )}
+        <p className="mt-1 pr-6 text-xs leading-relaxed text-[#5E5044]">
+          Build structured lessons (Lesson 1, Lesson 2, ...) that stream directly inside SkillSwap with protected playback—no file downloads needed.
+        </p>
+
+        {requiresChangeApproval && (
+          <div className="mt-3 rounded-lg border border-[#8C6239]/35 bg-[#F3EDE2] px-3.5 py-2.5 text-xs text-[#231B15]">
+            <p className="font-semibold text-[#8C6239]">
+              {seedFromPending ? 'Editing Your Pending Change Request' : 'Live Course Change Approval'}
+            </p>
+            <p className="mt-0.5 text-[#5E5044]">
+              Every edit sends a review request to the Owner and Admins. Other users will keep seeing the unchanged live course until these changes are approved.
+            </p>
+          </div>
+        )}
+
+        {storageReady === false && (
+          <div className="mt-3 rounded-lg border border-[#8C6239]/30 bg-[#F3EDE2] px-3.5 py-2.5 text-xs text-[#5E5044]">
+            SkillSwap Cloud Media Storage is currently initializing. You can write text lessons now or retry media uploads shortly.
+          </div>
+        )}
+
+        {uploadError && (
+          <div className="mt-3 rounded-lg border border-[#C86D51]/40 bg-[#FDF3EF] px-3.5 py-2.5 text-xs text-[#7B321C]">
+            {uploadError}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+          <div>
+            <label className="block text-xs font-medium text-[#5E5044]">Course Title</label>
+            <input
+              type="text"
+              required
+              minLength={3}
+              maxLength={120}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Ceramic Glaze Chemistry for Studio Potters"
+              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-3">
+            <div>
+              <label className="block text-xs font-medium text-[#5E5044]">Category</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm"
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.name}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#5E5044]">Level</label>
+              <select
+                value={level}
+                onChange={(e) => setLevel(e.target.value as CourseLevel)}
+                className="mt-1 min-h-[42px] w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm"
+              >
+                <option value="Beginner">Beginner</option>
+                <option value="Intermediate">Intermediate</option>
+                <option value="Advanced">Advanced</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#5E5044]">Price (0–50 SC)</label>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                required
+                value={price}
+                onChange={(e) => setPrice(Number(e.target.value))}
+                className="font-mono-tabular mt-1 min-h-[42px] w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#5E5044]">Course Description</label>
+            <textarea
+              required
+              minLength={10}
+              maxLength={2400}
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#5E5044]">Syllabus Summary (optional — auto-built from lessons if left blank)</label>
+            <textarea
+              rows={2}
+              maxLength={2000}
+              value={syllabusSummary}
+              onChange={(e) => setSyllabusSummary(e.target.value)}
+              placeholder="Lesson 1: Foundations · Lesson 2: Guided Walkthrough..."
+              className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm"
+            />
+          </div>
+
+          {/* Course Cover & Optional Trailer */}
+          <div className="space-y-3.5 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-4">
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs font-semibold text-[#231B15]">Course Cover &amp; Trailer</p>
+              <span className="whitespace-nowrap text-[11px] text-[#847566]">Direct gallery upload</span>
+            </div>
+
+            <div className="rounded-lg border border-[#E2D8C8] bg-white p-3.5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <img
+                    src={thumbnailUrl || GENERATED_IMAGES.designCraft}
+                    alt="Course cover preview"
+                    referrerPolicy="no-referrer"
+                    className="h-14 w-20 shrink-0 rounded-md border border-[#E2D8C8] bg-[#F3EDE2] object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-[#231B15]">Course Cover Image</p>
+                    <p className="mt-0.5 truncate text-[11px] text-[#5E5044]">{thumbnailName}</p>
+                  </div>
+                </div>
+                <label className="inline-flex min-h-[40px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#231B15] hover:bg-[#F3EDE2] sm:w-auto">
+                  <Upload className="h-3.5 w-3.5 text-[#8C6239]" />
+                  <span>{uploadingTarget === 'thumbnail' ? `Uploading ${uploadPct}%` : 'Choose from Gallery'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingTarget !== null}
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) void handleCourseUpload(f, 'thumbnail');
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-[#E2D8C8] bg-white p-3.5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-[#231B15]">Course Intro Trailer Video (optional)</p>
+                  <p className="mt-0.5 truncate text-[11px] text-[#5E5044]">
+                    {previewVideoUrl
+                      ? previewVideoName || 'Intro video uploaded'
+                      : 'Plays inside protected Lesson Player with quality & speed controls'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                  {previewVideoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewVideoUrl('');
+                        setPreviewVideoName('');
+                      }}
+                      className="min-h-[40px] rounded-lg border border-[#E2D8C8] px-3 py-2 text-[11px] text-[#A1452C] hover:bg-[#FDF3EF]"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <label className="inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#231B15] hover:bg-[#F3EDE2] sm:flex-initial">
+                    <Upload className="h-3.5 w-3.5 text-[#8C6239]" />
+                    <span>
+                      {uploadingTarget === 'preview'
+                        ? `Uploading ${uploadPct}%`
+                        : previewVideoUrl
+                        ? 'Replace Trailer'
+                        : 'Upload Trailer'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      disabled={uploadingTarget !== null}
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (f) void handleCourseUpload(f, 'preview');
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+              {previewVideoUrl && uploadingTarget !== 'preview' && (
+                <div className="mt-3">
+                  <ProtectedVideoPlayer
+                    src={previewVideoUrl}
+                    poster={thumbnailUrl}
+                    title="Course Intro Trailer"
+                    compact
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Multi-Lesson Classroom Curriculum Builder */}
+          <div className="space-y-3.5 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-[#231B15]">
+                  Course Lessons ({lessons.length})
+                </p>
+                <p className="text-[11px] text-[#5E5044]">
+                  Add Lesson 1, Lesson 2, and beyond. Everything renders natively inside your SkillSwap classroom.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLessons((prev) => [...prev, makeEmptyLessonDraft(prev.length)])}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#231B15] px-3 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#3A2E25]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Lesson {lessons.length + 1}
+              </button>
+            </div>
+
+            {loadingLessons ? (
+              <div className="h-28 animate-pulse rounded-lg border border-[#E2D8C8] bg-white/70" />
+            ) : (
+              <div className="space-y-3">
+                {lessons.map((lesson, idx) => {
+                  const isUploadingPrimary = uploadingTarget === `${lesson.localKey}:primary`;
+                  const isUploadingAlt = uploadingTarget === `${lesson.localKey}:alt`;
+                  return (
+                    <div
+                      key={lesson.localKey}
+                      className="space-y-3 rounded-xl border border-[#E2D8C8] bg-white p-3.5 sm:p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2D8C8]/70 pb-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-tabular text-xs font-semibold text-[#8C6239]">
+                            Lesson {idx + 1}
+                          </span>
+                          {lesson.id && (
+                            <span className="font-mono-tabular inline-flex items-center gap-1 rounded bg-[#F3EDE2] px-2 py-0.5 text-[10px] text-[#5E5044]">
+                              Lesson ID: <strong className="text-[#231B15]">{lesson.id}</strong>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(lesson.id!);
+                                  showToast(`Copied Lesson ID: ${lesson.id}`, 'info');
+                                }}
+                                className="p-0.5 text-[#8C6239] hover:text-[#231B15]"
+                                title="Copy Lesson ID"
+                              >
+                                <Copy className="h-2.5 w-2.5" />
+                              </button>
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveLesson(idx, -1)}
+                            aria-label={`Move Lesson ${idx + 1} up`}
+                            className="flex h-8 w-8 items-center justify-center rounded-md border border-[#E2D8C8] text-[#5E5044] hover:bg-[#FAF7F2] disabled:opacity-35"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === lessons.length - 1}
+                            onClick={() => moveLesson(idx, 1)}
+                            aria-label={`Move Lesson ${idx + 1} down`}
+                            className="flex h-8 w-8 items-center justify-center rounded-md border border-[#E2D8C8] text-[#5E5044] hover:bg-[#FAF7F2] disabled:opacity-35"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          {lessons.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLessons((prev) => prev.filter((item) => item.localKey !== lesson.localKey))
+                              }
+                              aria-label={`Remove Lesson ${idx + 1}`}
+                              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#C86D51]/40 text-[#A1452C] hover:bg-[#FDF3EF]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-medium text-[#5E5044]">
+                            Lesson Title
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            minLength={2}
+                            maxLength={120}
+                            value={lesson.title}
+                            onChange={(e) => updateLesson(lesson.localKey, { title: e.target.value })}
+                            placeholder={`Lesson ${idx + 1} title`}
+                            className="mt-1 min-h-[40px] w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-1.5 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-[#5E5044]">
+                            Lesson Format
+                          </label>
+                          <select
+                            value={lesson.contentType}
+                            onChange={(e) =>
+                              updateLesson(lesson.localKey, {
+                                contentType: e.target.value as LessonContentType,
+                              })
+                            }
+                            className="mt-1 min-h-[40px] w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium"
+                          >
+                            <option value="video">Video Lesson</option>
+                            <option value="article">Written Lesson</option>
+                            <option value="document">In-Site Document / PDF</option>
+                            <option value="image">Visual Plate / Image</option>
+                            <option value="audio">Audio Walkthrough</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-[11px] font-medium text-[#5E5044]">
+                            Duration / Study Time (optional)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={lesson.durationLabel}
+                            onChange={(e) =>
+                              updateLesson(lesson.localKey, { durationLabel: e.target.value })
+                            }
+                            placeholder="e.g. 08:30 or 6 min read"
+                            className="mt-1 min-h-[38px] w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-1.5 text-xs"
+                          />
+                        </div>
+
+                        <div className="flex items-end pb-1">
+                          <label className="flex cursor-pointer items-center gap-2 text-xs text-[#231B15]">
+                            <input
+                              type="checkbox"
+                              checked={lesson.isFreePreview}
+                              onChange={(e) =>
+                                updateLesson(lesson.localKey, { isFreePreview: e.target.checked })
+                              }
+                              className="h-4 w-4 rounded border-[#E2D8C8]"
+                            />
+                            Allow as Free Preview Lesson
+                          </label>
+                        </div>
+                      </div>
+
+                      {lesson.contentType !== 'article' && (
+                        <div className="space-y-2.5 rounded-lg border border-[#E2D8C8]/80 bg-[#FAF7F2] p-3">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-medium text-[#231B15]">
+                                {lesson.contentType === 'video'
+                                  ? 'Lesson Video Stream (HD)'
+                                  : lesson.contentType === 'audio'
+                                  ? 'Lesson Audio File'
+                                  : lesson.contentType === 'image'
+                                  ? 'Lesson Study Image'
+                                  : 'In-Site PDF / Document'}
+                              </p>
+                              <p className="mt-0.5 truncate text-[11px] text-[#5E5044]">
+                                {lesson.mediaUrl
+                                  ? `Uploaded: ${lesson.filename || 'Lesson media attached'}`
+                                  : 'Upload directly from your device — streams inside site with zero downloads'}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {lesson.mediaUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateLesson(lesson.localKey, {
+                                      mediaUrl: '',
+                                      filename: '',
+                                      altMediaUrl: '',
+                                    })
+                                  }
+                                  className="min-h-[38px] rounded-lg border border-[#E2D8C8] px-2.5 py-1.5 text-[11px] text-[#A1452C] hover:bg-[#FDF3EF]"
+                                >
+                                  Clear
+                                </button>
+                              )}
+                              <label className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2D8C8] bg-white px-3 py-1.5 text-xs font-medium text-[#231B15] hover:bg-[#F3EDE2]">
+                                {lesson.contentType === 'video' ? (
+                                  <Video className="h-3.5 w-3.5 text-[#8C6239]" />
+                                ) : (
+                                  <Upload className="h-3.5 w-3.5 text-[#8C6239]" />
+                                )}
+                                <span>
+                                  {isUploadingPrimary
+                                    ? `Uploading ${uploadPct}%`
+                                    : lesson.mediaUrl
+                                    ? 'Replace Media'
+                                    : 'Upload Media'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept={
+                                    lesson.contentType === 'video'
+                                      ? 'video/*'
+                                      : lesson.contentType === 'audio'
+                                      ? 'audio/*'
+                                      : lesson.contentType === 'image'
+                                      ? 'image/*'
+                                      : '.pdf,.txt,.md,.doc,.docx,.ppt,.pptx'
+                                  }
+                                  disabled={uploadingTarget !== null}
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (f) void handleLessonMediaUpload(f, lesson.localKey, 'primary');
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
+
+                          {lesson.contentType === 'video' && lesson.mediaUrl && (
+                            <div className="space-y-2 border-t border-[#E2D8C8]/70 pt-2.5">
+                              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                <p className="text-[11px] text-[#5E5044]">
+                                  {lesson.altMediaUrl
+                                    ? 'Data-Saver (480p) stream attached'
+                                    : 'Optional: Upload a 480p Data-Saver stream for adaptive quality switching'}
+                                </p>
+                                <label className="inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2D8C8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#231B15] hover:bg-[#F3EDE2]">
+                                  <Upload className="h-3 w-3 text-[#8C6239]" />
+                                  <span>
+                                    {isUploadingAlt
+                                      ? `Uploading ${uploadPct}%`
+                                      : lesson.altMediaUrl
+                                      ? 'Replace 480p Stream'
+                                      : 'Add 480p Stream'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="video/*"
+                                    disabled={uploadingTarget !== null}
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      e.target.value = '';
+                                      if (f) void handleLessonMediaUpload(f, lesson.localKey, 'alt');
+                                    }}
+                                  />
+                                </label>
+                              </div>
+
+                              <ProtectedVideoPlayer
+                                src={lesson.mediaUrl}
+                                altSrc={lesson.altMediaUrl}
+                                poster={thumbnailUrl}
+                                title={`Lesson ${idx + 1}: ${lesson.title}`}
+                                compact
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Attached Study Assets & Files (Up to 10 Assets per lesson) */}
+                      <div className="space-y-2 rounded-lg border border-[#E2D8C8]/80 bg-[#FAF7F2] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#231B15]">
+                              <Paperclip className="h-3.5 w-3.5 text-[#8C6239]" />
+                              <span>Lesson Study Assets ({lesson.assets?.length || 0}/10)</span>
+                            </p>
+                            <p className="text-[11px] text-[#5E5044]">
+                              Upload up to 10 supplementary files per lesson (extra videos, audio, PDF guides, exercise files, images).
+                            </p>
+                          </div>
+                          {(lesson.assets?.length || 0) < 10 && (
+                            <label className="inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#E2D8C8] bg-white px-3 py-1 text-xs font-medium text-[#231B15] hover:bg-[#F3EDE2]">
+                              <Upload className="h-3.5 w-3.5 text-[#8C6239]" />
+                              <span>
+                                {uploadingTarget === `${lesson.localKey}:asset`
+                                  ? `Uploading ${uploadPct}%`
+                                  : 'Upload Asset'}
+                              </span>
+                              <input
+                                type="file"
+                                disabled={uploadingTarget !== null}
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (f) void handleLessonAssetUpload(f, lesson.localKey);
+                                }}
+                              />
+                            </label>
+                          )}
+                        </div>
+
+                        {lesson.assets && lesson.assets.length > 0 ? (
+                          <div className="mt-2 space-y-1.5">
+                            {lesson.assets.map((asset, aIdx) => (
+                              <div
+                                key={asset.id || aIdx}
+                                className="flex items-center justify-between gap-2 rounded-md border border-[#E2D8C8] bg-white px-2.5 py-1.5 text-xs text-[#231B15]"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span className="font-mono-tabular flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#F3EDE2] text-[10px] font-semibold text-[#8C6239]">
+                                    {aIdx + 1}
+                                  </span>
+                                  <span className="truncate font-medium">{asset.name}</span>
+                                  {asset.type && (
+                                    <span className="shrink-0 rounded bg-[#FAF7F2] px-1.5 py-0.5 text-[10px] text-[#5E5044] border border-[#E2D8C8]/60 capitalize">
+                                      {asset.type}
+                                    </span>
+                                  )}
+                                  {asset.size ? (
+                                    <span className="shrink-0 text-[10px] text-[#847566]">
+                                      {(asset.size / (1024 * 1024)).toFixed(1)} MB
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => removeLessonAsset(lesson.localKey, asset.id)}
+                                  aria-label={`Remove asset ${asset.name}`}
+                                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#A1452C] hover:bg-[#FDF3EF]"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] italic text-[#847566]">
+                            No extra assets attached yet. You can attach up to 10 files to this lesson.
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-[#5E5044]">
+                          Lesson Reading Content &amp; Notes (shown directly inside the website)
+                        </label>
+                        <textarea
+                          rows={3}
+                          maxLength={15000}
+                          value={lesson.notes}
+                          onChange={(e) => updateLesson(lesson.localKey, { notes: e.target.value })}
+                          placeholder="Write step-by-step instructions, key takeaways, or reading text for this lesson..."
+                          className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-xs leading-relaxed"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {!requiresChangeApproval && (
+            <label className="flex items-center gap-2.5 py-1 text-xs text-[#5E5044]">
+              <input
+                type="checkbox"
+                checked={saveAsDraft}
+                onChange={(e) => setSaveAsDraft(e.target.checked)}
+                className="h-4 w-4 rounded border-[#E2D8C8]"
+              />
+              Save as private draft instead of sending for admin approval
+            </label>
+          )}
+
+          {!saveAsDraft && (
+            <div className="rounded-lg border border-[#8C6239]/25 bg-[#F3EDE2]/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-[#5E5044]">
+              {requiresChangeApproval
+                ? 'Submitting sends your proposed changes to the Owner and Admins. The previous approved version stays live for everyone else until approved.'
+                : 'Every new course sends a review request to the Owner and Admins. Nobody else can see, enroll in, or purchase your course until it is approved.'}
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse gap-2.5 border-t border-[#E2D8C8] pt-4 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[42px] rounded-lg border border-[#E2D8C8] px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || uploadingTarget !== null}
+              className="min-h-[42px] rounded-lg bg-[#231B15] px-5 py-2 text-sm font-medium text-white hover:bg-[#3A2E25] disabled:opacity-50"
+            >
+              {saving
+                ? 'Saving...'
+                : requiresChangeApproval
+                ? seedFromPending
+                  ? 'Update Pending Request'
+                  : 'Request Change Approval'
+                : saveAsDraft
+                ? 'Save Draft'
+                : initial
+                ? 'Resubmit for Approval'
+                : 'Submit Course'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

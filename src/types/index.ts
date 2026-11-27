@@ -1,0 +1,292 @@
+export type UserRole = 'member' | 'admin' | 'owner';
+export type AccountStatus = 'active' | 'suspended';
+export type SkillLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Master';
+export type CourseLevel = 'Beginner' | 'Intermediate' | 'Advanced';
+export type ModerationStatus = 'pending' | 'approved' | 'rejected';
+export type CourseStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'suspended';
+export type SwapStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
+export type LeagueTier = 'Bronze' | 'Silver' | 'Gold' | 'Atelier';
+
+export interface UserAccount {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  status: AccountStatus;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface PublicProfile {
+  uid: string;
+  username: string;
+  displayName: string;
+  bio: string;
+  location: string;
+  avatarUrl: string;
+  learningGoals: string;
+  interests: string[];
+  skillsOffered: string[];
+  skillsWanted: string[];
+  coursesCount: number;
+  swapsCompleted: number;
+  xp: number;
+  league: LeagueTier;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface SkillCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  sortOrder: number;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface SkillListing {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  title: string;
+  category: string;
+  description: string;
+  level: SkillLevel;
+  status: ModerationStatus;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface SwapRequest {
+  id: string;
+  fromUserId: string;
+  fromUserName: string;
+  toUserId: string;
+  toUserName: string;
+  offeredSkill: string;
+  requestedSkill: string;
+  note: string;
+  status: SwapStatus;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface Conversation {
+  id: string;
+  participantIds: string[];
+  participantA: string;
+  participantB: string;
+  participantAName: string;
+  participantBName: string;
+  lastMessage: string;
+  lastSenderId: string;
+  blockedBy: string;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  text: string;
+  createdAt: unknown;
+}
+
+export interface Course {
+  id: string;
+  creatorId: string;
+  creatorName: string;
+  title: string;
+  description: string;
+  category: string;
+  level: CourseLevel;
+  price: number; // 0 = free, 1..50 = paid SkillCoins
+  thumbnailUrl: string;
+  previewVideoUrl: string;
+  assetUrl: string;
+  assetFilename: string;
+  syllabusSummary: string;
+  status: CourseStatus;
+  uniqueViewsCount: number;
+  enrollmentsCount: number;
+  rewardedMilestones: number;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface CourseChangeRequest {
+  id: string;
+  courseId: string;
+  creatorId: string;
+  creatorName: string;
+  title: string;
+  description: string;
+  category: string;
+  level: CourseLevel;
+  price: number;
+  thumbnailUrl: string;
+  previewVideoUrl: string;
+  assetUrl: string;
+  assetFilename: string;
+  syllabusSummary: string;
+  lessonsCount: number;
+  status: ModerationStatus;
+  reviewNote: string;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export type LessonContentType = 'video' | 'article' | 'document' | 'image' | 'audio';
+
+export interface LessonAsset {
+  id: string;
+  name: string;
+  url: string;
+  size?: number;
+  type?: string;
+}
+
+export interface CourseLesson {
+  id: string;
+  courseId: string;
+  creatorId: string;
+  order: number;
+  title: string;
+  contentType: LessonContentType;
+  mediaUrl: string;
+  altMediaUrl: string;
+  filename: string;
+  durationLabel: string;
+  notes: string;
+  isFreePreview: boolean;
+  assets?: LessonAsset[];
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface Enrollment {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  creatorId: string;
+  userId: string;
+  pricePaid: number;
+  createdAt: unknown;
+}
+
+export interface Wallet {
+  userId: string;
+  balance: number;
+  totalEarned: number;
+  totalSpent: number;
+  lastActionRef: string;
+  updatedAt: unknown;
+}
+
+export type CoinTransactionType =
+  | 'welcome_bonus'
+  | 'course_purchase'
+  | 'course_sale'
+  | 'daily_streak'
+  | 'creator_view_reward'
+  | 'admin_grant'
+  | 'admin_deduct';
+
+export interface CoinTransaction {
+  id: string;
+  userId: string;
+  type: CoinTransactionType;
+  amount: number;
+  balanceAfter: number;
+  reason: string;
+  relatedId: string;
+  actorId: string;
+  createdAt: unknown;
+}
+
+export interface StreakRecord {
+  userId: string;
+  currentStreak: number;
+  longestStreak: number;
+  lastClaimDate: string;
+  claimHistory: string[];
+  updatedAt: unknown;
+}
+
+export interface Report {
+  id: string;
+  reporterId: string;
+  targetType: 'user' | 'course' | 'skill' | 'message';
+  targetId: string;
+  reason: string;
+  details: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  type: 'swap' | 'message' | 'course' | 'reward' | 'system';
+  title: string;
+  body: string;
+  read: boolean;
+  relatedId: string;
+  createdAt: unknown;
+}
+
+export interface AdminAuditLog {
+  id: string;
+  adminId: string;
+  adminEmail: string;
+  command: string;
+  targetUserId: string;
+  targetLabel: string;
+  amount: number;
+  beforeBalance: number;
+  afterBalance: number;
+  reason: string;
+  createdAt: unknown;
+}
+
+export type BroadcastMode = 'header' | 'popup';
+export type BroadcastFormat = 'text' | 'markdown' | 'sml';
+export type BroadcastAudience = 'all' | 'guests' | 'members' | 'admins';
+export type AnnouncementDraftStatus = 'draft' | 'published' | 'archived';
+
+export interface PlatformBroadcast {
+  id: BroadcastMode;
+  mode: BroadcastMode;
+  active: boolean;
+  title: string;
+  message: string;
+  format?: BroadcastFormat;
+  smlSource?: string;
+  audience?: BroadcastAudience;
+  pinned?: boolean;
+  expiresAt?: string;
+  authorId: string;
+  revision: number;
+  updatedAt: unknown;
+}
+
+export interface AnnouncementDraft {
+  id: string;
+  title: string;
+  message: string;
+  format: BroadcastFormat;
+  smlSource: string;
+  slot: BroadcastMode | 'both';
+  audience: BroadcastAudience;
+  pinned: boolean;
+  expiresAt: string;
+  status: AnnouncementDraftStatus;
+  authorId: string;
+  authorEmail: string;
+  createdAt: unknown;
+  updatedAt: unknown;
+}

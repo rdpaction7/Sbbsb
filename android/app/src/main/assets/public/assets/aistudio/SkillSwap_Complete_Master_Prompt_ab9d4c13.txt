@@ -1,0 +1,521 @@
+SKILLSWAP / SKILLOP — COMPLETE MASTER BUILD PROMPT
+Version: Consolidated project specification
+Visual direction: Premium beige / cream
+Project goal: Build a complete, production-minded SkillSwap platform with a polished multi-file frontend, a real persistent backend, course marketplace, skill swapping, messaging, rewards, admin console, and GitHub uploader.
+
+============================================================
+1. YOUR ROLE AND BUILD RULES
+============================================================
+
+Act as a senior full-stack engineer, product designer, database architect, security engineer, and QA tester. Build the complete application, not a mockup or a collection of disconnected screens.
+
+Project name: SkillSwap (also previously referred to as Skillop).
+Product idea: A community where people teach skills, learn from others, publish courses, exchange skills, and build a learning profile.
+
+NON-NEGOTIABLE RULES
+- Deliver a complete, working, multi-file project with clean architecture.
+- Do not remove or silently simplify requested features.
+- Do not replace working features with static demo UI.
+- Every visible button, menu, form, command, tab, and action must work.
+- Persist real user data in the backend so it remains available after refresh, logout/login, and on other devices.
+- Do not rely on localStorage as the primary database. It may be used for harmless UI preferences or temporary caching only.
+- Keep authentication independent from optional Firestore reads/writes. A Firestore failure must not prevent the login/signup screen from initializing or signing a user in.
+- Provide useful loading, empty, success, and error states.
+- Validate inputs and handle network failures.
+- Do not invent fake success messages.
+- Do not hardcode secret API keys, private credentials, service-account keys, or GitHub tokens in frontend code.
+- Include an .env.example with placeholders and a clear setup guide.
+- Keep the code maintainable and comment important security-sensitive logic.
+- Before finishing, run/build/test the project and fix all errors. Do not merely describe fixes; implement them.
+
+============================================================
+2. DESIGN SYSTEM — PREMIUM BEIGE / CREAM
+============================================================
+
+Create a refined, premium, warm, modern interface. The new visual direction is beige and cream rather than the older black-theme concept.
+
+Visual language:
+- Warm ivory / cream page backgrounds.
+- Beige and sand-colored surfaces.
+- Rich espresso / deep brown typography.
+- Muted taupe borders and dividers.
+- Restrained bronze, olive, or muted gold accents.
+- Soft shadows, subtle gradients, generous spacing, and elegant rounded corners.
+- Premium editorial typography: a tasteful serif for selected headings paired with a highly readable modern sans-serif for body/UI.
+- Calm, sophisticated, minimal, welcoming, and trustworthy.
+- Avoid a generic dashboard-template appearance.
+- Avoid excessive gradients, neon colors, glassmorphism, clutter, and oversized cards.
+- Use consistent spacing, typography scale, icon style, button hierarchy, and component states.
+- Make the interface responsive for mobile, tablet, and desktop.
+- Mobile navigation must be practical and touch-friendly.
+- Include accessible contrast, keyboard navigation, visible focus states, semantic HTML, and reduced-motion support.
+- Use tasteful micro-interactions and restrained transitions. Respect prefers-reduced-motion.
+- Include polished skeleton loaders, empty states, toasts, confirmation dialogs, and form validation.
+
+The overall feel should be a premium learning and creator platform, not a school assignment.
+
+============================================================
+3. CORE PRODUCT AREAS
+============================================================
+
+Build the following connected areas:
+
+A. Public landing page
+- Premium hero section explaining SkillSwap.
+- Clear calls to action: Explore Skills, Browse Courses, Join SkillSwap.
+- Featured skills and courses.
+- How skill swapping works.
+- Creator/learner benefits.
+- Trust and community sections.
+- Responsive navigation and footer.
+- Public course/skill discovery where appropriate.
+
+B. Authentication
+- Email and password signup.
+- Email and password login.
+- Sign out.
+- Password reset.
+- Persistent authenticated sessions.
+- Profile creation on signup.
+- No email verification flow. Signup should open the app immediately after successful account creation.
+- Do not block a new account behind an email-verification screen.
+- Display clear authentication errors.
+- Do not expose passwords or sensitive auth data.
+- Keep demo access separate from real account authentication.
+- Do not break login/signup if Firestore is temporarily unavailable.
+
+C. User onboarding and profile
+- Username/display name, profile photo, bio, location (optional), interests, skills offered, skills wanted, and learning goals.
+- Users can add, edit, and remove skills from their profile.
+- Skills and profile data must persist in Firestore and sync across devices.
+- Profile page with courses, skills, reviews/feedback where implemented, swap activity, and public profile details.
+- Allow profile editing with validation.
+- Show the user's Skill Coin balance and streak status.
+- Protect private account information.
+
+D. Skill discovery
+- Browse skills offered by other users.
+- Search by skill, category, keyword, or creator.
+- Filters and sorting.
+- Skill detail/profile view.
+- Contact or request a swap from the relevant user.
+- Admin-managed skill categories.
+- Only approved/public skills should appear in public discovery.
+- Support an approval/moderation state where required.
+
+E. Skill swapping
+- Users can offer a skill and request to learn another skill.
+- Create, view, accept, reject, cancel, and complete swap requests.
+- Show swap status and relevant participants.
+- Provide a clear workflow and notifications.
+- Messaging and skill swaps are FREE. Never charge Skill Coins for swaps or messages.
+- Keep a record of swap activity.
+- Prevent duplicate or invalid requests.
+- Add suitable safety/reporting controls and basic moderation.
+
+F. Course marketplace
+- Creators can create and publish courses.
+- Course fields: title, description, category, skill level, thumbnail, media/content, creator, price, publication status, timestamps, and enrollment information.
+- Course price can be 0 (free) or 1–50 Skill Coins (paid).
+- Free courses must be enrollable without coins.
+- Paid course purchase must validate the user's balance on the trusted backend.
+- Course purchases must be atomic enough to prevent double spending or duplicate enrollment.
+- A successful purchase creates a durable enrollment record.
+- Learners can view their enrolled courses and access course content.
+- Creators can manage their own drafts and courses.
+- Admins can review, approve, reject, suspend, or remove courses.
+- Public course listings must respect moderation/publication status.
+- Course metadata and media references must sync through Firestore so courses appear on other devices.
+- Show creator, price, course level, category, and enrollment state.
+- Include search, filters, sorting, course detail pages, and a learner library.
+- Prevent creators from purchasing their own paid courses unless explicitly designed and secured as a special case.
+- Never trust a client-supplied price or wallet balance.
+
+G. Course views and creator rewards
+- Award creators 1 Skill Coin per 50 UNIQUE course views/enrollments as specified by the product rules.
+- Implement uniqueness server-side so refreshing a page or repeatedly opening a course does not generate fake rewards.
+- Track the reward threshold and avoid awarding the same threshold multiple times.
+- Keep a ledger/audit trail of rewards.
+- If the intended metric is unique course views, implement unique authenticated views with sensible anti-abuse controls. If the existing project uses unique enrollments instead, preserve that existing definition and document it clearly. Do not silently mix the two metrics.
+
+H. Messaging
+- Instagram-inspired messaging experience.
+- Conversation list, search, unread indicators, timestamps, message bubbles, and conversation view.
+- Send and receive text messages.
+- Real-time updates where supported by the backend.
+- Support safe empty/loading/error states.
+- Only conversation participants may read or send messages in that conversation.
+- Messaging is free and must never consume Skill Coins.
+- Add basic report/block controls if feasible without compromising the core workflow.
+- Do not expose private conversations publicly.
+
+============================================================
+4. SKILL COIN ECONOMY
+============================================================
+
+Skill Coins are the platform's internal reward currency.
+
+STRICT ECONOMY RULES
+- Skill Coins are used ONLY for purchasing paid courses.
+- Skill swaps are free.
+- Messaging is free.
+- Do not charge coins for profile edits, skill listings, chat, swap requests, or ordinary platform navigation.
+- Course price range: 0–50 Skill Coins.
+- 0 means free.
+- Paid courses cost 1–50 Skill Coins.
+- Users can earn coins from daily streak rewards.
+- Include rewarded-ad placeholders that grant coins only after a trusted reward verification flow. If no ad provider is configured, clearly label it as a demo/placeholder and do not pretend an ad was actually watched.
+- Creators earn 1 coin per 50 unique qualifying course views/enrollments, following the existing project's established metric.
+- All coin balance changes must be validated and executed by trusted backend logic.
+- Use transactions or equivalent atomic operations to prevent race conditions, negative balances, duplicate purchases, and repeated rewards.
+- Keep a wallet ledger with reason, amount, timestamp, related course/user, and transaction ID.
+- Never let a normal client directly set its own balance.
+- Display current balance and transaction history.
+- Make rewards and purchases idempotent so retrying a request cannot award or spend twice.
+
+============================================================
+5. DAILY STREAKS AND REWARDS
+============================================================
+
+- Daily streak tracking.
+- Show current streak and reward status.
+- Provide a daily check-in action.
+- Prevent multiple claims in the same day.
+- Use a consistent timezone policy and store timestamps safely.
+- Grant configured daily rewards through backend logic.
+- Provide a streak calendar/history.
+- Handle missed days and streak reset rules transparently.
+- Rewarded-ad area is a placeholder until a real provider and server-side verification are configured.
+- Never grant coins based only on a client-side button click.
+
+============================================================
+6. DEMO ACCOUNTS
+============================================================
+
+- Provide a clearly labelled demo experience for visitors who want to inspect the platform.
+- Demo accounts may browse/view free courses and explore the interface.
+- Demo accounts cannot sell, upload, buy courses, or perform privileged creator actions.
+- Demo users must not be able to modify real users' data.
+- Keep demo permissions enforced in backend rules/authorization, not only by hiding buttons.
+- Make demo mode visually clear.
+- Never expose a real user's account or credentials as a demo account.
+
+============================================================
+7. ADMIN CONSOLE
+============================================================
+
+Create a dedicated admin console with user management, moderation, platform oversight, and a command interface.
+
+Known requested admin account:
+- Admin email: tanishqlalwani202@gmail.com
+- The user has created an account with this email.
+- The admin console should be available only to properly authorized admin accounts.
+- Do not rely only on checking this email in frontend JavaScript. Verify the authenticated identity and enforce admin permissions in trusted backend logic and database/security rules.
+- Use a secure admin allowlist/custom claims or equivalent server-controlled role assignment.
+- Never put an admin password in source code.
+- Admin status should display as Active when authorization is correctly configured.
+- Ordinary users and demo accounts must never be able to access admin data or commands.
+
+Admin capabilities:
+- View/search users.
+- View user profiles and account status.
+- Suspend/restore users where appropriate.
+- Review pending skills and approve/reject them.
+- Add/edit/remove skill categories and skills.
+- Review courses and approve/reject/suspend/remove them.
+- Review reports and moderation queues.
+- Inspect coin transactions and reward events.
+- Correct coin balances through audited admin actions.
+- View platform activity and basic metrics.
+- Admin actions must create audit logs.
+- Confirm destructive actions.
+- Never allow an admin action to bypass validation or leave balances inconsistent.
+
+ADMIN COMMAND CONSOLE
+Provide a clean terminal-like command panel with command history, clear output, helpful errors, and safe parsing.
+
+Required commands:
+- /List — list all users.
+- /Givem #user #amount — give Skill Coins to a specified user.
+- /Takem #user #amount — take Skill Coins from a specified user.
+- /Givem #me #amount — give Skill Coins to the currently authenticated admin.
+- /Takem #me #amount — take Skill Coins from the currently authenticated admin.
+
+Command behavior:
+- Parse user and amount safely.
+- Validate that amount is a positive integer within sensible limits.
+- Resolve #user unambiguously; support a stable user ID or a clearly defined username/email lookup.
+- #me must always resolve to the authenticated admin, never a client-provided arbitrary identity.
+- Check sufficient balance for /Takem.
+- Use trusted backend operations for all balance changes.
+- Record admin identity, target user, amount, reason/command, timestamp, and before/after balances in an immutable or append-only audit record.
+- Prevent command injection and malformed input.
+- Show success only after the backend confirms the operation.
+- Reject unauthorized users on the backend even if they manually call the API.
+- /List must return only data the admin is authorized to see and should paginate large user lists.
+- Include command help and examples in the console.
+
+============================================================
+8. GITHUB UPLOADER / GITHUB INTEGRATION
+============================================================
+
+Build a GitHub uploader/integration area as a real feature, not just a decorative button.
+
+Expected functionality:
+- Connect a GitHub account through GitHub OAuth or an appropriately secure GitHub App flow.
+- Let an authorized user choose a repository and branch.
+- Browse/select the destination folder/path.
+- Upload supported project/course files or exportable assets to the selected repository.
+- Allow creating a new repository only when the authorized GitHub flow and permissions allow it.
+- Show upload progress, file list, commit result, and clear error messages.
+- Support a commit message.
+- Detect file size/type restrictions and explain failures.
+- Avoid accidental overwrites; show a confirmation or conflict-resolution flow.
+- Handle rate limits, expired authorization, missing repository permissions, and network errors.
+- Never request or store a user's raw GitHub password.
+- NEVER put a GitHub personal access token, OAuth client secret, or private key in browser JavaScript, public config, or a committed file.
+- Use a trusted backend/serverless function to exchange OAuth codes, store tokens securely, and call GitHub APIs.
+- Request only the minimum scopes/permissions needed.
+- Encrypt or securely store tokens server-side and provide disconnect/revoke functionality.
+- Log upload metadata without logging secrets.
+- Make it clear which repository, branch, path, and files will be changed before committing.
+- If GitHub integration credentials are not configured, show a proper setup state rather than a fake successful upload.
+
+The GitHub uploader must not weaken Firebase security or expose admin credentials. Keep GitHub authorization separate from SkillSwap account roles.
+
+============================================================
+9. BACKEND AND DATA ARCHITECTURE
+============================================================
+
+Preferred existing project stack:
+- Firebase Authentication for email/password authentication.
+- Cloud Firestore for persistent application data and cross-device synchronization.
+- Cloudinary for course media/video/image storage and delivery.
+- Trusted server-side functions (Firebase Cloud Functions or a suitable secure server/API) for privileged operations.
+- GitHub OAuth/GitHub App integration through the trusted backend.
+
+Keep the frontend modular and the backend authoritative.
+
+Suggested Firestore collections (adapt names to the existing project if needed):
+- users
+- publicProfiles
+- skills
+- skillCategories
+- swapRequests
+- conversations
+- messages (or subcollections under conversations)
+- courses
+- enrollments
+- wallets
+- coinTransactions
+- streaks
+- rewardClaims
+- courseViewEvents / uniqueViewRecords
+- reports
+- notifications
+- adminAuditLogs
+- githubConnections (store only secure references/metadata; secrets belong in secure server storage)
+
+Data rules:
+- Every user-owned document must have a clear owner/participant field.
+- Use server timestamps.
+- Validate document shape, types, lengths, allowed values, and ownership.
+- Use stable document IDs where possible.
+- Avoid trusting user IDs, prices, roles, balances, approval flags, or reward values supplied by the client.
+- Prevent unauthorized reads and writes.
+- Restrict admin-only collections and operations.
+- Keep private user data separate from public profile data.
+- Ensure users can only read/write their own private information.
+- Ensure conversation reads/writes are limited to participants.
+- Ensure course creation/editing is limited to the creator and approved admin workflows.
+- Ensure public discovery only exposes approved/public records.
+- Do not allow clients to set admin roles or approval status.
+- Do not allow clients to directly write wallet balances or arbitrary ledger entries.
+- Make Firestore rules complete, deployable, and consistent with the actual code.
+- Include firestore.rules and any required indexes/configuration.
+- Explain all required Firebase console configuration steps.
+
+IMPORTANT AUTH FIX:
+- Initialize Firebase Authentication independently.
+- Do not make authentication initialization depend on Firestore being reachable.
+- Catch Firestore errors at the feature/data layer.
+- A Firestore outage should show a recoverable data error, not a broken login/signup screen.
+- Preserve a safe demo fallback if the backend is unavailable, but never misrepresent local demo data as a synced real account.
+
+============================================================
+10. CLOUDINARY MEDIA
+============================================================
+
+- Use Cloudinary for course thumbnails, images, and video/media assets.
+- Use secure upload flows with signed uploads or a trusted backend-issued upload signature.
+- Do not expose Cloudinary API secrets in frontend code.
+- Store returned secure URLs and relevant metadata in Firestore.
+- Course metadata must sync across devices.
+- Validate file types and sizes.
+- Show upload progress and retry/error states.
+- Handle failed uploads without creating broken course records.
+- Support media preview where appropriate.
+- Ensure only authorized creators/admins can upload or modify course media.
+- Include setup instructions for Cloudinary cloud name, upload preset/signature configuration, and environment variables.
+- Do not use an insecure unsigned upload preset as the only protection for privileged content.
+
+============================================================
+11. NOTIFICATIONS AND ACTIVITY
+============================================================
+
+- Provide in-app notifications for swap requests, accepted/rejected swaps, messages, course approvals, enrollments, and reward events.
+- Include unread counts and mark-as-read behavior.
+- Keep notification access scoped to the recipient.
+- Use backend events for trusted system notifications.
+- Add a useful activity/history area for the user.
+- Avoid sending duplicate notifications for retried backend events.
+
+============================================================
+12. SECURITY AND PRIVACY
+============================================================
+
+Security is a core requirement, not a later enhancement.
+
+- Enforce authorization on the backend and Firestore rules.
+- Do not trust hidden UI elements as security.
+- Never store passwords in Firestore or localStorage.
+- Never expose private API keys or service-account credentials.
+- Do not let clients set roles, admin status, coin balances, course approval, enrollment payment status, or reward claims.
+- Use atomic backend transactions for purchases and coin changes.
+- Validate all inputs server-side.
+- Apply rate limits to sensitive endpoints and abuse-prone actions.
+- Protect against duplicate requests and replayed reward claims.
+- Prevent users from reading other users' private data.
+- Restrict messaging to participants.
+- Add audit logs for admin and financial-like coin operations.
+- Provide a safe account sign-out flow.
+- Explain how to configure Firebase authorized domains, OAuth settings, Cloudinary, and GitHub integration.
+- Never commit .env files or secrets.
+
+============================================================
+13. TECHNICAL DELIVERY AND PROJECT STRUCTURE
+============================================================
+
+Use the existing repository's framework and package manager when modifying an existing project. Do not arbitrarily migrate frameworks or rewrite the whole app if a stable codebase already exists. If starting from scratch, choose a maintainable modern frontend and secure backend architecture and explain the choice.
+
+Expected project organization (adapt to framework):
+- src/components
+- src/pages or src/routes
+- src/features/auth
+- src/features/profile
+- src/features/skills
+- src/features/swaps
+- src/features/courses
+- src/features/messaging
+- src/features/wallet
+- src/features/admin
+- src/features/github
+- src/services
+- src/hooks
+- src/utils
+- src/styles
+- functions or server (trusted backend)
+- firestore.rules
+- firestore.indexes.json
+- .env.example
+- README.md
+
+Implementation requirements:
+- Reusable components and consistent design tokens.
+- Centralized Firebase initialization.
+- Clear service layer for Firestore operations.
+- Separate public and private routes.
+- Protected admin routes plus backend authorization.
+- Good error boundaries and error handling.
+- No duplicated business logic in multiple screens.
+- No placeholder links or dead buttons.
+- No fake backend functions that only update the UI.
+- Add tests for authentication, permissions, course purchase, coin transactions, rewards, admin commands, and GitHub upload authorization where practical.
+- Ensure mobile layout works.
+- Provide a README with install, development, build, deployment, Firebase, Firestore rules, Cloudinary, backend functions, and GitHub OAuth setup.
+- Include a deployment checklist.
+- Provide exact commands to install dependencies, run locally, build, deploy rules/functions, and deploy frontend.
+
+============================================================
+14. BUGS AND FAILURE CASES THAT MUST BE TESTED
+============================================================
+
+Explicitly test and fix:
+- Signup button does nothing.
+- Login fails because Firestore initialization fails.
+- User can sign up but profile is not created.
+- Profile skills disappear after refresh or on another device.
+- Skill Coin balance does not initialize or update.
+- Purchase deducts coins but does not enroll the user.
+- Purchase enrolls user but does not deduct coins.
+- Double-clicking purchase charges twice.
+- Free course incorrectly requires coins.
+- Course upload succeeds in Cloudinary but course metadata does not appear in Firestore.
+- Course appears on one device but not another.
+- Course creator cannot see or manage their own course.
+- Unapproved courses appear publicly.
+- Demo account can access restricted actions.
+- Non-admin can access the admin console or invoke admin endpoints.
+- Admin command parsing accepts malformed amounts or targets.
+- /Givem or /Takem can be forged from the browser.
+- User can edit their own wallet balance.
+- A repeated daily claim grants coins more than once.
+- Repeated course views trigger duplicate creator rewards.
+- Messages are visible to non-participants.
+- GitHub token or OAuth secret appears in frontend bundle or logs.
+- GitHub upload reports success when no commit occurred.
+- Firestore permission errors leave the app in a broken state.
+
+============================================================
+15. ACCEPTANCE CHECKLIST
+============================================================
+
+Do not call the project complete until all applicable items work:
+
+[ ] Signup works without email verification.
+[ ] Login/logout and session persistence work.
+[ ] Authentication remains usable if Firestore has a temporary error.
+[ ] Profiles and skills persist across devices.
+[ ] Skill discovery and category management work.
+[ ] Swap requests can be created and managed.
+[ ] Messaging works and is free.
+[ ] Courses can be created, moderated, published, and viewed.
+[ ] Course media uploads through Cloudinary securely.
+[ ] Free courses enroll without coins.
+[ ] Paid courses cost 1–50 coins and purchase securely.
+[ ] Purchases cannot double-charge.
+[ ] Skill Coins are used only for paid course purchases.
+[ ] Daily streak rewards work once per day.
+[ ] Rewarded-ad placeholders do not falsely grant verified rewards.
+[ ] Creator rewards follow the defined unique-event threshold.
+[ ] Demo accounts can browse free courses but cannot sell/upload/buy.
+[ ] Admin console is restricted to authorized admins.
+[ ] Admin commands /List, /Givem, and /Takem work securely.
+[ ] Admin balance changes are audited.
+[ ] GitHub uploader securely connects and commits files when configured.
+[ ] GitHub secrets never appear in frontend code.
+[ ] Firestore rules match the implemented data model.
+[ ] No critical console, build, or runtime errors remain.
+[ ] Responsive premium beige/cream UI works on mobile and desktop.
+[ ] README and setup instructions are complete.
+
+============================================================
+16. FINAL INSTRUCTIONS
+============================================================
+
+First inspect the existing project files and understand the current architecture. Preserve working functionality and existing data structures wherever reasonable. If a previous implementation exists, fix and extend it instead of blindly replacing it.
+
+Then:
+1. Create a feature and architecture inventory.
+2. Identify broken or incomplete functionality.
+3. Implement the complete frontend and backend.
+4. Implement the beige/cream premium design system consistently.
+5. Implement Firebase, Firestore rules, Cloudinary, trusted backend operations, admin console, and GitHub uploader.
+6. Test the real workflows end-to-end.
+7. Fix all discovered bugs.
+8. Provide the complete updated project files.
+9. Provide exact setup/deployment instructions and list any credentials/configuration the owner must add.
+
+Do not respond with only a plan, mockup, sample code, or partial implementation. Build the actual working project. If credentials are unavailable, implement the integration correctly with secure environment-variable placeholders and clearly identify the exact setup step that requires the owner's credentials. Never fake a successful integration.
+
+The final result should feel like a polished, premium, trustworthy skill-learning marketplace with a real backend and all the features described above.

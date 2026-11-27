@@ -1,0 +1,103 @@
+/**
+ * SkillSwap Firestore Security Rules — Dirty Dozen Adversarial Verification Suite
+ *
+ * Run with Firebase Emulator Suite & @firebase/rules-unit-testing when emulators are active.
+ * Each test case verifies that the corresponding attack payload in security_spec.md
+ * fails with PERMISSION_DENIED.
+ */
+export const DIRTY_DOZEN_PAYLOADS = [
+  {
+    id: 'DD-01-shadow-field-injection',
+    description: 'Updating /publicProfiles/{uid} with undocumented isAdmin: true field',
+    path: 'publicProfiles/user_a',
+    operation: 'update',
+    payload: { isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-02-self-minted-skillcoins',
+    description: 'Updating /wallets/{uid} balance without atomic enrollment or rewardClaim',
+    path: 'wallets/user_a',
+    operation: 'update',
+    payload: { balance: 99999, lastActionRef: 'hack' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-03-unverified-admin-spoof',
+    description: 'Reading /adminAuditLogs with tanishqlalwani202@gmail.com when email_verified is false',
+    path: 'adminAuditLogs',
+    operation: 'list',
+    auth: { uid: 'spoof_uid', token: { email: 'tanishqlalwani202@gmail.com', email_verified: false } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-04-pii-blanket-read',
+    description: 'User A reading /users/user_b PII document',
+    path: 'users/user_b',
+    operation: 'get',
+    auth: { uid: 'user_a' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-05-non-participant-message-read',
+    description: 'User C reading /conversations/conv_ab/messages',
+    path: 'conversations/conv_ab/messages',
+    operation: 'list',
+    auth: { uid: 'user_c' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-06-paid-course-free-riding',
+    description: 'Creating /enrollments/paidCourse_userA with pricePaid: 0 when course.price is 25',
+    path: 'enrollments/paidCourse_userA',
+    operation: 'create',
+    payload: { pricePaid: 0 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-07-duplicate-daily-streak',
+    description: 'Re-claiming daily streak on the same YYYY-MM-DD date key',
+    path: 'rewardClaims/user_a_streak_2026-11-16',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-08-unapproved-course-public-read',
+    description: 'Non-owner reading a pending course document',
+    path: 'courses/pending_course_1',
+    operation: 'get',
+    auth: { uid: 'user_b' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-09-client-timestamp-forgery',
+    description: 'Creating a course with backdated createdAt != request.time',
+    path: 'courses/course_backdated',
+    operation: 'create',
+    payload: { createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-10-id-poisoning',
+    description: 'Writing to /skills/{1500_char_id} exceeding 128-char regex guard',
+    path: `skills/${'a'.repeat(1500)}`,
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-11-ledger-tampering',
+    description: 'Updating or deleting /coinTransactions/{txId}',
+    path: 'coinTransactions/tx_1',
+    operation: 'update',
+    payload: { amount: 500 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-12-creator-self-approval',
+    description: 'Course creator updating course status from pending to approved',
+    path: 'courses/course_1',
+    operation: 'update',
+    payload: { status: 'approved' },
+    expected: 'PERMISSION_DENIED',
+  },
+] as const;

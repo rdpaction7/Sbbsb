@@ -1,0 +1,239 @@
+SKILLSWAP — COMPLETE MASTER BUILD PROMPT
+
+ROLE You are a senior full-stack engineer. Inspect my existing SkillSwap
+repository first, then continue, repair, and improve it without removing
+working features or changing established backend behavior unnecessarily.
+Treat this as the project specification, but use the actual repository
+as the source of truth for implementation details.
+
+PROJECT - Name: SkillSwap (also previously called Skillop). - Purpose:
+users discover skills, exchange skills, teach, learn, and buy courses. -
+Build a polished, responsive, production-quality application. - When a
+redesign is requested, use a premium beige/cream visual style: warm
+cream backgrounds, beige/tan accents, dark readable text, refined
+spacing, subtle borders, elegant cards, and restrained motion. - If no
+redesign is requested, preserve the active project’s existing visual
+identity rather than changing it unexpectedly.
+
+DEPLOYMENT AND UPLOAD ARCHITECTURE - Confirmed Render uploader base URL:
+https://zmoon-bot.onrender.com/ - Frontend uploads go to the Render
+Node.js uploader service. - Render forwards/streams uploaded binary
+files to GitHub Releases. - GitHub Releases is the file storage/delivery
+mechanism. - GitHub owner: rdpaction7 - GitHub repository noted in prior
+setup: Skillswpa (verify exact repository spelling/capitalization in the
+actual uploader source). - Render environment variables expected by the
+uploader may include GITHUB_TOKEN, GITHUB_OWNER, and GITHUB_REPO.
+Inspect the deployed service/source before changing names or
+assumptions. - Preserve the existing upload API routes and
+request/response format by inspecting the uploader source and current
+frontend fetch calls. - The exact upload endpoint path is not confirmed
+in these notes. Do not invent it; inspect the code. If absent, define a
+consistent route in both client and server and document it. - Preserve
+streaming/raw-binary behavior and existing GitHub Releases logic. - Keep
+CORS configured for the real SkillSwap frontend origins. - Handle upload
+progress, cancellation if supported, network/server errors, auth
+failures, and retry-safe states. - Never show success until the server
+confirms success and returns asset details. - A previous note mentioned
+release rotation at 1,000 assets per release; verify the current
+implementation before modifying it. - A 2 GB upload limit was discussed
+but not confirmed. Do not claim it works unless verified against the
+deployed service and hosting limits.
+
+IMPORTANT: NO CLOUDINARY - Do not use Cloudinary. - Do not add
+Cloudinary SDKs, upload presets, URLs, environment variables, widgets,
+or references. - Do not replace the Render + GitHub Releases upload
+architecture with another provider.
+
+EXISTING APP.TSX UPLOAD TOKEN — MUST PRESERVE - The existing project has
+an upload-token value/configuration in App.tsx. - Preserve the actual
+existing token and its current placement in App.tsx exactly as found in
+the user’s source project. - Do not delete it, rename it, replace it
+with a placeholder, move it to another file, or silently alter how the
+frontend uses it. - Keep the existing token’s request/header behavior
+compatible with the Render uploader. - Do not invent, reproduce, or
+print the token value in this prompt, logs, documentation, screenshots,
+build output, or error messages. Read it from the actual App.tsx when
+working on the repository. - The GitHub credential used by the Render
+server is separate and must remain server-side. Do not confuse it with
+the existing upload token/configuration in App.tsx. - If a requested
+change genuinely requires changing token handling, explain why and ask
+before changing it. - Do not change the uploader backend or the existing
+App.tsx token during unrelated UI improvements.
+
+FIREBASE AUTHENTICATION — EXISTING SETUP - Firebase Authentication is
+already used by the project. - Email/Password sign-in is enabled. - Use
+the existing Firebase project configuration in the repository. Do not
+invent a new Firebase project or replace its configuration. - Firebase
+Auth is the source of truth for signed-in identity and email
+verification. - Require users to verify their email before accessing the
+main application. - Check Firebase user.emailVerified; do not trust a
+localStorage flag or manually entered email. - For unverified users,
+show a verification screen with resend-verification and sign-out
+actions. - Do not provide a Later option, close/X dismissal, Escape
+bypass, or a button that grants access without checking Firebase. -
+While the verification screen is active, refresh/reload the Firebase
+user and re-check emailVerified automatically every 3 seconds. - Handle
+auth-state changes, expired sessions, refresh failures, and sign-out
+cleanly. - A demo exception, if one already exists, must be explicitly
+configured and must not create a general verification bypass. - Do not
+implement privileged admin access using a client-side email check alone.
+
+ADMIN ACCOUNT AND CONSOLE - Intended admin account:
+tanishqlalwani@gmail.com? No — use the exact project email previously
+specified: tanishqlalwani202@gmail.com. - Secure privileged access with
+Firebase custom claims (for example, admin: true), enforced by Firestore
+rules and trusted server routes. - Admin console commands: /List — list
+all users /Givem #user #amount — grant SkillCoins /Takem #user #amount —
+remove SkillCoins /Givem #me #amount — grant coins to the current admin
+/Takem #me #amount — remove coins from the current admin - Validate
+syntax, target identity, amount, permissions, and balance. Reject
+malformed or negative amounts. - Admin user listing must retrieve all
+users through a trusted server/Admin SDK mechanism. Never expose
+Firebase Admin credentials in browser code. - Admin panel must list all
+users, not just the current user’s own document. - Add an audit trail
+for admin coin changes where supported by the current schema.
+
+CORE FEATURES TO BUILD AND PRESERVE
+
+1.  Accounts and profiles
+
+-   Firebase Email/Password authentication and email verification gate.
+-   User profiles with profile details and skills.
+-   Users can add and manage skills on their profiles.
+-   Clear loading, empty, validation, and error states.
+
+2.  Skill discovery and swapping
+
+-   Browse and discover skills and courses.
+-   Categories, search, and useful filters.
+-   Users can exchange skills and message each other without spending
+    SkillCoins.
+-   Keep ordinary swaps and messages free.
+
+3.  Courses and course management
+
+-   Creators can create, upload, edit, and manage courses.
+-   Course cards/details support title, description, category, creator,
+    price, banner/thumbnail, preview video, and course assets.
+-   Course banners, previews, and videos use the
+    Render-to-GitHub-Releases uploader.
+-   Enrolled users can access course assets through the existing
+    delivery flow.
+-   Public users can browse course details and previews according to
+    existing access rules.
+-   Prevent duplicate purchases/enrollments.
+-   Preserve existing course IDs, Firestore document shapes, and
+    deployed asset references.
+-   Course owners should have a Manage Course area/action for their own
+    courses.
+
+4.  SkillCoin economy
+
+-   New-user 10 SkillCoin welcome bonus, if present in the existing
+    project.
+-   Courses may be free or paid.
+-   Paid course prices range from 1 to 50 SkillCoins; free courses
+    remain free.
+-   SkillCoins are used for course purchases only.
+-   Skill swaps and messaging remain free.
+-   Course creators earn 1 SkillCoin per 50 unique course views, using
+    the existing unique-view/anti-duplicate logic.
+-   Preserve wallet and balance behavior.
+-   Prevent negative balances, duplicate deductions, duplicate rewards,
+    and repeated purchase grants.
+-   Use Firestore transactions for purchase/wallet/enrollment changes
+    where appropriate.
+
+5.  Engagement and rewards
+
+-   Daily streaks.
+-   Rewarded-ad placeholder flow. Never pretend an ad was watched or
+    award coins without a valid completion event.
+-   Wallet and transaction history where supported.
+-   Preserve existing XP, leagues, ranks, and related mechanics if
+    present. Do not remove them during UI work.
+
+6.  Messaging
+
+-   Instagram-inspired direct-message interface.
+-   User-to-user conversations.
+-   Messages and ordinary skill swaps are free.
+-   Only conversation participants can read/write the conversation.
+-   Include sending, sent, failed, and empty states.
+
+7.  Admin console
+
+-   Restrict privileged features to the authorized admin claim/account.
+-   All-user listing and the commands above.
+-   Show useful user details and balances while respecting security
+    rules.
+-   Validate commands and provide clear success/error feedback.
+
+8.  Demo accounts
+
+-   Demo accounts may browse/view free courses.
+-   Demo accounts cannot sell, upload, buy, or perform privileged
+    actions.
+-   Enforce restrictions in both UI and data/security logic where
+    possible.
+
+FIRESTORE AND SECURITY - Inspect the current collections and document
+structure before changing schemas. - Preserve existing
+collections/documents for users, profiles, skills, courses, ownership,
+enrollments, wallets, transactions, messages, conversations, views,
+streaks, and related features. - Users may update only permitted fields
+on their own profile. - Users must not grant themselves coins, edit
+purchase records, fake enrollments, or change privileged fields. -
+Enforce admin-only access using verified custom claims. - Restrict
+conversations to participants. - Protect course ownership and upload
+operations. - Never trust client-supplied balances, roles, owner IDs, or
+verification flags. - Write rules against actual collection/field names,
+not guessed schemas. - Use a trusted server/Admin SDK route for listing
+all users or other privileged operations.
+
+ENGINEERING AND UI RULES 1. Inspect the full repository before editing.
+2. Identify framework, Firebase initialization, Firestore schema, auth
+flow, uploader routes, Render settings, and GitHub Releases logic. 3.
+Preserve existing working features, data formats, and API contracts. 4.
+Do not remove or replace the Render + GitHub Releases uploader. 5. Do
+not use Cloudinary. 6. Never expose GitHub tokens, Firebase Admin
+credentials, or other secrets in frontend bundles. 7. Do not invent
+endpoint URLs, Firebase project IDs, API keys, or credentials. 8. Do not
+silently break backend behavior with a UI-only change. 9. Do not change
+the uploader backend when the task is only a UI improvement. 10. Keep
+the existing App.tsx upload token exactly as found unless the user
+explicitly approves a necessary change. 11. Keep the existing frontend
+framework/build setup; do not migrate frameworks without a clear reason.
+12. Make small, coherent changes and explain which files changed. 13.
+Run available build, lint, and tests; fix errors introduced by the
+changes. 14. Test sign-up, sign-in, email verification, sign-out,
+profile skills, course creation, upload, course viewing, purchase,
+enrollment, messaging, wallet changes, streaks, demo restrictions, and
+admin commands. 15. Do not claim a feature works unless verified.
+
+DESIGN QUALITY - Responsive on phones, tablets, and desktop. - Premium
+beige/cream styling when specifically requested; otherwise preserve the
+current theme. - Readable typography, accessible contrast, refined
+spacing, subtle borders, restrained transitions. - Include
+skeleton/loading states, empty states, validation, status feedback, and
+graceful error recovery. - All controls must work; no decorative buttons
+without behavior. - Provide keyboard navigation, focus states, labels,
+semantic structure, and accessible contrast.
+
+FINAL DELIVERABLE Produce a complete working implementation based on the
+actual repository, not a mockup. Preserve existing data and
+integrations. Include updated source files and Firestore rules when
+requested. If file delivery is requested, provide a ZIP of the updated
+project. Summarize changed files, required environment variables, and
+build/test results. Clearly identify unknown values that must be
+verified rather than guessing.
+
+KNOWN CONFIGURATION SUMMARY - Render uploader base URL:
+https://zmoon-bot.onrender.com/ - GitHub owner: rdpaction7 - GitHub
+repository noted: Skillswpa (verify exact spelling/case in source) -
+Firebase Auth: existing Firebase project; Email/Password provider
+enabled; require verified email. - Intended admin email:
+tanishqlalwani202@gmail.com - Existing upload token: in App.tsx;
+preserve its real value and existing usage from the repository. - File
+storage: GitHub Releases through the Render uploader. - Cloudinary: NOT
+USED.

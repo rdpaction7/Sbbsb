@@ -1,0 +1,3343 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
+import {
+  DEFAULT_CATEGORIES,
+  GENERATED_IMAGES,
+  OWNER_EMAIL,
+  SKILLCOIN_RULES,
+} from '@/src/lib/constants';
+import { ADMIN_COMMAND_REFERENCE, tokenizeAdminCommand } from '@/src/lib/adminCommands';
+import { validateSmlSource } from '@/src/sml/validator';
+import type {
+  AdminAuditLog,
+  AnnouncementDraft,
+  AnnouncementDraftStatus,
+  AppNotification,
+  BroadcastAudience,
+  BroadcastFormat,
+  BroadcastMode,
+  ChatMessage,
+  CoinTransaction,
+  Conversation,
+  Course,
+  CourseChangeRequest,
+  CourseLesson,
+  CourseLevel,
+  CourseStatus,
+  Enrollment,
+  LessonAsset,
+  LessonContentType,
+  ModerationStatus,
+  PlatformBroadcast,
+  PublicProfile,
+  Report,
+  SkillCategory,
+  SkillLevel,
+  SkillListing,
+  StreakRecord,
+  SwapRequest,
+  SwapStatus,
+  UserAccount,
+  Wallet,
+} from '@/src/types';
+
+function requireDb() {
+  if (!db) {
+    throw new Error('Firestore database is temporarily unavailable.');
+  }
+  return db;
+}
+
+import {
+  formatCourseDescriptionWithMeta,
+  parseCourseMetaFromDescription,
+} from '@/src/lib/courseMeta';
+
+export {
+  formatCourseDescriptionWithMeta,
+  parseCourseMetaFromDescription,
+};
+
+export function makeId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+function clampStr(val: string, max: number): string {
+  return val.trim().slice(0, max);
+}
+
+function clampStringArray(arr: string[], maxItems: number, maxLen = 80): string[] {
+  return arr
+    .map((s) => s.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+export function getUtcDateKey(date = new Date()): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function getYesterdayUtcDateKey(): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function timestampToMillis(ts: unknown): number {
+  if (!ts) return 0;
+  if (typeof ts === 'object' && ts !== null && 'toMillis' in ts && typeof (ts as { toMillis: unknown }).toMillis === 'function') {
+    return (ts as { toMillis: () => number }).toMillis();
+  }
+  if (typeof ts === 'number') return ts;
+  return 0;
+}
+
+const initInFlightByUid = new Map<
+  string,
+  Promise<{
+    account: UserAccount;
+    profile: PublicProfile;
+    wallet: Wallet;
+    streak: StreakRecord;
+  }>
+>();
+
+// -----------------------------------------------------------------------------
+// User Initialization (Single-flight & transactional across devices/logins)
+// -----------------------------------------------------------------------------
+export async function ensureUserInitialized(params: {
+  uid: string;
+  email: string;
+  displayName: string;
+}): Promise<{
+  account: UserAccount;
+  profile: PublicProfile;
+  wallet: Wallet;
+  streak: StreakRecord;
+}> {
+  const existingPromise = initInFlightByUid.get(params.uid);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const run = (async () => {
+    const firestore = requireDb();
+    const { uid } = params;
+    const safeDisplay = clampStr(params.displayName || params.email.split('@')[0] || 'Member', 80) || 'Member';
+    const safeEmail = clampStr(params.email || `${uid}@skillswap.local`, 256);
+    const baseUsername =
+      (params.email.split('@')[0] || safeDisplay)
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, '')
+        .slice(0, 24) || `member${uid.slice(0, 6)}`;
+
+    try {
+      const userRef = doc(firestore, 'users', uid);
+      const profileRef = doc(firestore, 'publicProfiles', uid);
+      const walletRef = doc(firestore, 'wallets', uid);
+      const streakRef = doc(firestore, 'streaks', uid);
+
+      await runTransaction(firestore, async (tx) => {
+        const [userSnap, profileSnap, walletSnap, streakSnap] = await Promise.all([
+          tx.get(userRef),
+          tx.get(profileRef),
+          tx.get(walletRef),
+          tx.get(streakRef),
+        ]);
+
+        if (!userSnap.exists()) {
+          tx.set(userRef, {
+            uid,
+            email: safeEmail,
+            displayName: safeDisplay,
+            role: 'member',
+            status: 'active',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        if (!profileSnap.exists()) {
+          tx.set(profileRef, {
+            uid,
+            username: `${baseUsername}_${uid.slice(0, 4)}`.slice(0, 40),
+            displayName: safeDisplay,
+            bio: 'Exploring new skills and sharing craft on SkillSwap.',
+            location: '',
+            avatarUrl: '',
+            learningGoals: '',
+            interests: [],
+            skillsOffered: [],
+            skillsWanted: [],
+            coursesCount: 0,
+            swapsCompleted: 0,
+            xp: 0,
+            league: 'Bronze',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        if (!walletSnap.exists()) {
+          const welcomeTxId = makeId('tx');
+          tx.set(walletRef, {
+            userId: uid,
+            balance: SKILLCOIN_RULES.WELCOME_BONUS,
+            totalEarned: SKILLCOIN_RULES.WELCOME_BONUS,
+            totalSpent: 0,
+            lastActionRef: 'welcome',
+            updatedAt: serverTimestamp(),
+          });
+          tx.set(doc(firestore, 'coinTransactions', welcomeTxId), {
+            id: welcomeTxId,
+            userId: uid,
+            type: 'welcome_bonus',
+            amount: SKILLCOIN_RULES.WELCOME_BONUS,
+            balanceAfter: SKILLCOIN_RULES.WELCOME_BONUS,
+            reason: 'Welcome bonus for joining SkillSwap',
+            relatedId: 'welcome',
+            actorId: uid,
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        if (!streakSnap.exists()) {
+          tx.set(streakRef, {
+            userId: uid,
+            currentStreak: 0,
+            longestStreak: 0,
+            lastClaimDate: '',
+            claimHistory: [],
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+
+      const [uAfter, pAfter, wAfter, sAfter] = await Promise.all([
+        getDoc(userRef),
+        getDoc(profileRef),
+        getDoc(walletRef),
+        getDoc(streakRef),
+      ]);
+
+      return {
+        account: uAfter.data() as UserAccount,
+        profile: pAfter.data() as PublicProfile,
+        wallet: wAfter.data() as Wallet,
+        streak: sAfter.data() as StreakRecord,
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+    }
+  })();
+
+  initInFlightByUid.set(params.uid, run);
+  try {
+    return await run;
+  } finally {
+    initInFlightByUid.delete(params.uid);
+  }
+}
+
+export async function updateOwnProfile(
+  uid: string,
+  updates: {
+    username: string;
+    displayName: string;
+    bio: string;
+    location: string;
+    avatarUrl: string;
+    learningGoals: string;
+    interests: string[];
+    skillsOffered: string[];
+    skillsWanted: string[];
+  }
+): Promise<void> {
+  const firestore = requireDb();
+  try {
+    const batch = writeBatch(firestore);
+    const displayName = clampStr(updates.displayName, 80) || 'Member';
+    const cleanedUsername = clampStr(updates.username.toLowerCase().replace(/[^a-z0-9_.-]/g, ''), 40);
+    const safeUsername = cleanedUsername.length >= 2 ? cleanedUsername : `user_${uid.slice(0, 6)}`;
+    batch.update(doc(firestore, 'publicProfiles', uid), {
+      username: safeUsername,
+      displayName,
+      bio: clampStr(updates.bio, 600),
+      location: clampStr(updates.location, 100),
+      avatarUrl: clampStr(updates.avatarUrl, 500),
+      learningGoals: clampStr(updates.learningGoals, 400),
+      interests: clampStringArray(updates.interests, 10),
+      skillsOffered: clampStringArray(updates.skillsOffered, 15),
+      skillsWanted: clampStringArray(updates.skillsWanted, 15),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(firestore, 'users', uid), {
+      displayName,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `publicProfiles/${uid}`);
+  }
+}
+
+export async function listPublicProfiles(): Promise<PublicProfile[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(query(collection(firestore, 'publicProfiles'), limit(100)));
+    return snap.docs.map((d) => d.data() as PublicProfile);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'publicProfiles');
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Categories & Skills
+// -----------------------------------------------------------------------------
+export async function listCategories(): Promise<SkillCategory[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(query(collection(firestore, 'skillCategories'), limit(100)));
+    const list = snap.docs.map((d) => d.data() as SkillCategory);
+    if (list.length === 0) {
+      return DEFAULT_CATEGORIES.map((c) => ({ ...c, createdAt: null, updatedAt: null }));
+    }
+    return list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'skillCategories');
+  }
+}
+
+export async function listApprovedSkills(currentUid?: string): Promise<SkillListing[]> {
+  const firestore = requireDb();
+  try {
+    const approvedSnap = await getDocs(
+      query(collection(firestore, 'skills'), where('status', '==', 'approved'), limit(120))
+    );
+    const results = new Map<string, SkillListing>();
+    for (const d of approvedSnap.docs) {
+      results.set(d.id, d.data() as SkillListing);
+    }
+    if (currentUid) {
+      const ownSnap = await getDocs(
+        query(collection(firestore, 'skills'), where('ownerId', '==', currentUid), limit(50))
+      );
+      for (const d of ownSnap.docs) {
+        results.set(d.id, d.data() as SkillListing);
+      }
+    }
+    return Array.from(results.values());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'skills');
+  }
+}
+
+export async function createSkillListing(params: {
+  ownerId: string;
+  ownerName: string;
+  title: string;
+  category: string;
+  description: string;
+  level: SkillLevel;
+  isAdmin: boolean;
+}): Promise<string> {
+  const firestore = requireDb();
+  const id = makeId('skill');
+  try {
+    await setDoc(doc(firestore, 'skills', id), {
+      id,
+      ownerId: params.ownerId,
+      ownerName: clampStr(params.ownerName, 80) || 'Member',
+      title: clampStr(params.title, 100),
+      category: clampStr(params.category, 60),
+      description: clampStr(params.description, 800),
+      level: params.level,
+      status: params.isAdmin ? 'approved' : 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `skills/${id}`);
+  }
+}
+
+export async function deleteSkillListing(skillId: string): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await deleteDoc(doc(firestore, 'skills', skillId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `skills/${skillId}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Courses, Views, Enrollment & Atomic Purchases
+// -----------------------------------------------------------------------------
+export async function listApprovedCourses(currentUid?: string): Promise<Course[]> {
+  const firestore = requireDb();
+  try {
+    const approvedSnap = await getDocs(
+      query(collection(firestore, 'courses'), where('status', '==', 'approved'), limit(120))
+    );
+    const map = new Map<string, Course>();
+    for (const d of approvedSnap.docs) {
+      map.set(d.id, d.data() as Course);
+    }
+    if (currentUid) {
+      const ownSnap = await getDocs(
+        query(collection(firestore, 'courses'), where('creatorId', '==', currentUid), limit(50))
+      );
+      for (const d of ownSnap.docs) {
+        map.set(d.id, d.data() as Course);
+      }
+    }
+    return Array.from(map.values());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'courses');
+  }
+}
+
+export async function createOrUpdateCourse(params: {
+  courseId?: string;
+  creatorId: string;
+  creatorName: string;
+  title: string;
+  description: string;
+  category: string;
+  level: CourseLevel;
+  price: number;
+  thumbnailUrl: string;
+  previewVideoUrl: string;
+  assetUrl: string;
+  assetFilename: string;
+  syllabusSummary: string;
+  status: CourseStatus;
+}): Promise<string> {
+  const firestore = requireDb();
+  const id = params.courseId || makeId('course');
+  const clampedPrice = Math.max(0, Math.min(SKILLCOIN_RULES.MAX_COURSE_PRICE, Math.round(params.price)));
+  const formattedDescription = formatCourseDescriptionWithMeta(params.description, id);
+
+  try {
+    if (!params.courseId) {
+      await setDoc(doc(firestore, 'courses', id), {
+        id,
+        creatorId: params.creatorId,
+        creatorName: clampStr(params.creatorName, 80) || 'Creator',
+        title: clampStr(params.title, 120),
+        description: clampStr(formattedDescription, 2400),
+        category: clampStr(params.category, 60),
+        level: params.level,
+        price: clampedPrice,
+        thumbnailUrl: clampStr(params.thumbnailUrl || GENERATED_IMAGES.designCraft, 1000),
+        previewVideoUrl: clampStr(params.previewVideoUrl, 1000),
+        assetUrl: clampStr(params.assetUrl, 1000),
+        assetFilename: clampStr(params.assetFilename, 255),
+        syllabusSummary: clampStr(params.syllabusSummary, 2000),
+        status: params.status,
+        uniqueViewsCount: 0,
+        enrollmentsCount: 0,
+        rewardedMilestones: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(firestore, 'courses', id), {
+        title: clampStr(params.title, 120),
+        description: clampStr(formattedDescription, 2400),
+        category: clampStr(params.category, 60),
+        level: params.level,
+        price: clampedPrice,
+        thumbnailUrl: clampStr(params.thumbnailUrl, 1000),
+        previewVideoUrl: clampStr(params.previewVideoUrl, 1000),
+        assetUrl: clampStr(params.assetUrl, 1000),
+        assetFilename: clampStr(params.assetFilename, 255),
+        syllabusSummary: clampStr(params.syllabusSummary, 2000),
+        status: params.status,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, params.courseId ? OperationType.UPDATE : OperationType.CREATE, `courses/${id}`);
+  }
+}
+
+export async function deleteSingleCourseLesson(
+  courseId: string,
+  lessonId: string,
+  source: 'courses' | 'courseChangeRequests' = 'courses'
+): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await deleteDoc(doc(firestore, source, courseId, 'lessons', lessonId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${source}/${courseId}/lessons/${lessonId}`);
+  }
+}
+
+export async function deleteCourse(courseId: string): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await deleteDoc(doc(firestore, 'courses', courseId));
+    // Best-effort cleanup of any staged change request
+    try {
+      const stagedLessons = await getDocs(collection(firestore, 'courseChangeRequests', courseId, 'lessons'));
+      for (const d of stagedLessons.docs) {
+        await deleteDoc(d.ref);
+      }
+      await deleteDoc(doc(firestore, 'courseChangeRequests', courseId));
+    } catch {
+      // ignore if none exists
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `courses/${courseId}`);
+  }
+}
+
+export async function listCourseLessons(
+  courseId: string,
+  canViewAll: boolean,
+  sourceCollection: 'courses' | 'courseChangeRequests' = 'courses',
+  creatorUid?: string
+): Promise<CourseLesson[]> {
+  const firestore = requireDb();
+  try {
+    const lessonsCol = collection(firestore, sourceCollection, courseId, 'lessons');
+    const q = canViewAll
+      ? creatorUid
+        ? query(lessonsCol, where('creatorId', '==', creatorUid))
+        : query(lessonsCol, orderBy('order', 'asc'))
+      : query(lessonsCol, where('isFreePreview', '==', true));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as CourseLesson)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
+  } catch {
+    return [];
+  }
+}
+
+export interface LessonDraftInput {
+  id?: string;
+  title: string;
+  contentType: LessonContentType;
+  mediaUrl: string;
+  altMediaUrl: string;
+  filename: string;
+  durationLabel: string;
+  notes: string;
+  isFreePreview: boolean;
+  assets?: LessonAsset[];
+}
+
+async function syncLessonsToCollection(
+  baseCollection: 'courses' | 'courseChangeRequests',
+  courseId: string,
+  creatorId: string,
+  lessons: LessonDraftInput[],
+  isNewCollection = false
+): Promise<number> {
+  const firestore = requireDb();
+  const lessonsCol = collection(firestore, baseCollection, courseId, 'lessons');
+  let existingIds = new Set<string>();
+  if (!isNewCollection) {
+    const existingSnap = await getDocs(query(lessonsCol, where('creatorId', '==', creatorId)));
+    existingIds = new Set(existingSnap.docs.map((d) => d.id));
+  }
+
+  const cleanLessons = lessons.map((l, idx) => ({
+    id: l.id && /^[a-zA-Z0-9_-]{1,128}$/.test(l.id) ? l.id : makeId('lesson'),
+    order: idx + 1,
+    title: clampStr(l.title, 120) || `Lesson ${idx + 1}`,
+    contentType: l.contentType,
+    mediaUrl: clampStr(l.mediaUrl, 1000),
+    altMediaUrl: clampStr(l.altMediaUrl, 1000),
+    filename: clampStr(l.filename, 255),
+    durationLabel: clampStr(l.durationLabel, 40),
+    notes: clampStr(l.notes, 15000),
+    isFreePreview: Boolean(l.isFreePreview),
+    assets: Array.isArray(l.assets)
+      ? l.assets.slice(0, 10).map((a, aIdx) => ({
+          id: a.id || `asset_${aIdx}_${Date.now()}`,
+          name: clampStr(a.name, 120) || `Asset ${aIdx + 1}`,
+          url: clampStr(a.url, 1000),
+          size: typeof a.size === 'number' ? Math.round(a.size) : 0,
+          type: clampStr(a.type || 'document', 40),
+        }))
+      : [],
+  }));
+
+  const retainedIds = new Set(cleanLessons.map((l) => l.id));
+
+  type BatchOp = (b: ReturnType<typeof writeBatch>) => void;
+  const operations: BatchOp[] = [];
+
+  for (const oldId of existingIds) {
+    if (!retainedIds.has(oldId)) {
+      operations.push((b) => {
+        b.delete(doc(firestore, baseCollection, courseId, 'lessons', oldId));
+      });
+    }
+  }
+
+  for (const lesson of cleanLessons) {
+    const ref = doc(firestore, baseCollection, courseId, 'lessons', lesson.id);
+    if (existingIds.has(lesson.id)) {
+      operations.push((b) => {
+        b.update(ref, {
+          order: lesson.order,
+          title: lesson.title,
+          contentType: lesson.contentType,
+          mediaUrl: lesson.mediaUrl,
+          altMediaUrl: lesson.altMediaUrl,
+          filename: lesson.filename,
+          durationLabel: lesson.durationLabel,
+          notes: lesson.notes,
+          isFreePreview: lesson.isFreePreview,
+          assets: lesson.assets,
+          updatedAt: serverTimestamp(),
+        });
+      });
+    } else {
+      operations.push((b) => {
+        b.set(ref, {
+          id: lesson.id,
+          courseId,
+          creatorId,
+          order: lesson.order,
+          title: lesson.title,
+          contentType: lesson.contentType,
+          mediaUrl: lesson.mediaUrl,
+          altMediaUrl: lesson.altMediaUrl,
+          filename: lesson.filename,
+          durationLabel: lesson.durationLabel,
+          notes: lesson.notes,
+          isFreePreview: lesson.isFreePreview,
+          assets: lesson.assets,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+    }
+  }
+
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < operations.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(firestore);
+    const chunk = operations.slice(i, i + CHUNK_SIZE);
+    for (const op of chunk) {
+      op(batch);
+    }
+    await batch.commit();
+  }
+
+  return cleanLessons.length;
+}
+
+export async function syncCourseLessons(
+  courseId: string,
+  creatorId: string,
+  lessons: LessonDraftInput[],
+  isNewCourse = false
+): Promise<void> {
+  try {
+    await syncLessonsToCollection('courses', courseId, creatorId, lessons, isNewCourse);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `courses/${courseId}/lessons`);
+  }
+}
+
+export async function getCourseChangeRequest(courseId: string): Promise<CourseChangeRequest | null> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDoc(doc(firestore, 'courseChangeRequests', courseId));
+    return snap.exists() ? (snap.data() as CourseChangeRequest) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function listCreatorCourseChangeRequests(creatorId: string): Promise<CourseChangeRequest[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(
+      query(collection(firestore, 'courseChangeRequests'), where('creatorId', '==', creatorId), limit(100))
+    );
+    return snap.docs.map((d) => d.data() as CourseChangeRequest);
+  } catch {
+    return [];
+  }
+}
+
+export async function submitCourseChangeRequest(params: {
+  courseId: string;
+  creatorId: string;
+  creatorName: string;
+  title: string;
+  description: string;
+  category: string;
+  level: CourseLevel;
+  price: number;
+  thumbnailUrl: string;
+  previewVideoUrl: string;
+  assetUrl: string;
+  assetFilename: string;
+  syllabusSummary: string;
+  lessons: LessonDraftInput[];
+}): Promise<void> {
+  const firestore = requireDb();
+  const clampedPrice = Math.max(0, Math.min(SKILLCOIN_RULES.MAX_COURSE_PRICE, Math.round(params.price)));
+  const lessonsCount = Math.max(1, params.lessons.length);
+  const reqRef = doc(firestore, 'courseChangeRequests', params.courseId);
+
+  try {
+    const existingSnap = await getDoc(reqRef);
+    const payload = {
+      creatorName: clampStr(params.creatorName, 80) || 'Creator',
+      title: clampStr(params.title, 120),
+      description: clampStr(params.description, 2400),
+      category: clampStr(params.category, 60),
+      level: params.level,
+      price: clampedPrice,
+      thumbnailUrl: clampStr(params.thumbnailUrl || GENERATED_IMAGES.designCraft, 1000),
+      previewVideoUrl: clampStr(params.previewVideoUrl, 1000),
+      assetUrl: clampStr(params.assetUrl, 1000),
+      assetFilename: clampStr(params.assetFilename, 255),
+      syllabusSummary: clampStr(params.syllabusSummary, 2000),
+      lessonsCount,
+      status: 'pending' as ModerationStatus,
+      reviewNote: '',
+      updatedAt: serverTimestamp(),
+    };
+
+    if (existingSnap.exists()) {
+      await updateDoc(reqRef, payload);
+    } else {
+      await setDoc(reqRef, {
+        id: params.courseId,
+        courseId: params.courseId,
+        creatorId: params.creatorId,
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    await syncLessonsToCollection('courseChangeRequests', params.courseId, params.creatorId, params.lessons, !existingSnap.exists());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `courseChangeRequests/${params.courseId}`);
+  }
+}
+
+export async function discardCourseChangeRequest(courseId: string): Promise<void> {
+  const firestore = requireDb();
+  try {
+    const lessonsSnap = await getDocs(collection(firestore, 'courseChangeRequests', courseId, 'lessons'));
+    const batch = writeBatch(firestore);
+    lessonsSnap.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(doc(firestore, 'courseChangeRequests', courseId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `courseChangeRequests/${courseId}`);
+  }
+}
+
+export async function listUserEnrollments(userId: string): Promise<Enrollment[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(
+      query(collection(firestore, 'enrollments'), where('userId', '==', userId), limit(100))
+    );
+    return snap.docs.map((d) => d.data() as Enrollment);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'enrollments');
+  }
+}
+
+export async function enrollOrPurchaseCourse(courseId: string, userId: string): Promise<{
+  enrollmentId: string;
+  pricePaid: number;
+  newBalance: number;
+}> {
+  const firestore = requireDb();
+  const enrollmentId = `${courseId}_${userId}`;
+  const courseRef = doc(firestore, 'courses', courseId);
+  const enrollRef = doc(firestore, 'enrollments', enrollmentId);
+  const walletRef = doc(firestore, 'wallets', userId);
+
+  try {
+    return await runTransaction(firestore, async (tx) => {
+      const courseSnap = await tx.get(courseRef);
+      if (!courseSnap.exists()) {
+        throw new Error('Course not found.');
+      }
+      const course = courseSnap.data() as Course;
+      if (course.status !== 'approved') {
+        throw new Error('This course is not currently open for enrollment.');
+      }
+
+      const enrollSnap = await tx.get(enrollRef);
+      if (enrollSnap.exists()) {
+        throw new Error('You are already enrolled in this course.');
+      }
+
+      const price = course.price;
+      if (price > 0 && course.creatorId === userId) {
+        throw new Error('Creators cannot purchase their own paid courses.');
+      }
+
+      const walletSnap = await tx.get(walletRef);
+      if (!walletSnap.exists()) {
+        throw new Error('Wallet not initialized. Refresh your profile and try again.');
+      }
+      const wallet = walletSnap.data() as Wallet;
+
+      if (price > 0 && wallet.balance < price) {
+        throw new Error(`Insufficient SkillCoins. Need ${price}, current balance is ${wallet.balance}.`);
+      }
+
+      const newBalance = price > 0 ? wallet.balance - price : wallet.balance;
+
+      tx.set(enrollRef, {
+        id: enrollmentId,
+        courseId,
+        courseTitle: clampStr(course.title, 120),
+        creatorId: course.creatorId,
+        userId,
+        pricePaid: price,
+        createdAt: serverTimestamp(),
+      });
+
+      tx.update(courseRef, {
+        enrollmentsCount: (course.enrollmentsCount || 0) + 1,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (price > 0) {
+        tx.update(walletRef, {
+          balance: newBalance,
+          totalSpent: (wallet.totalSpent || 0) + price,
+          lastActionRef: courseId,
+          updatedAt: serverTimestamp(),
+        });
+
+        const txId = makeId('tx');
+        tx.set(doc(firestore, 'coinTransactions', txId), {
+          id: txId,
+          userId,
+          type: 'course_purchase',
+          amount: -price,
+          balanceAfter: newBalance,
+          reason: `Purchased course: ${clampStr(course.title, 100)}`,
+          relatedId: courseId,
+          actorId: userId,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      return { enrollmentId, pricePaid: price, newBalance };
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Insufficient SkillCoins') ||
+        error.message.includes('already enrolled') ||
+        error.message.includes('Creators cannot purchase'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `enrollments/${enrollmentId}`);
+  }
+}
+
+export async function recordUniqueCourseView(courseId: string, viewerId: string): Promise<boolean> {
+  const firestore = requireDb();
+  const eventId = `${courseId}_${viewerId}`;
+  const eventRef = doc(firestore, 'courseViewEvents', eventId);
+  const courseRef = doc(firestore, 'courses', courseId);
+
+  try {
+    return await runTransaction(firestore, async (tx) => {
+      const [eventSnap, courseSnap] = await Promise.all([tx.get(eventRef), tx.get(courseRef)]);
+      if (!courseSnap.exists()) return false;
+      const course = courseSnap.data() as Course;
+      if (course.status !== 'approved') return false;
+      if (eventSnap.exists()) return false;
+
+      tx.set(eventRef, {
+        id: eventId,
+        courseId,
+        viewerId,
+        creatorId: course.creatorId,
+        createdAt: serverTimestamp(),
+      });
+      tx.update(courseRef, {
+        uniqueViewsCount: (course.uniqueViewsCount || 0) + 1,
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+  } catch {
+    // Non-blocking telemetry: ignore duplicate/race errors on view tracking
+    return false;
+  }
+}
+
+export async function claimCreatorViewMilestone(courseId: string, creatorId: string): Promise<{
+  awarded: boolean;
+  newBalance: number;
+  milestone: number;
+}> {
+  const firestore = requireDb();
+  const courseRef = doc(firestore, 'courses', courseId);
+  const walletRef = doc(firestore, 'wallets', creatorId);
+
+  try {
+    return await runTransaction(firestore, async (tx) => {
+      const [courseSnap, walletSnap] = await Promise.all([tx.get(courseRef), tx.get(walletRef)]);
+      if (!courseSnap.exists() || !walletSnap.exists()) {
+        throw new Error('Course or wallet not found.');
+      }
+      const course = courseSnap.data() as Course;
+      const wallet = walletSnap.data() as Wallet;
+
+      if (course.creatorId !== creatorId) {
+        throw new Error('Only the course creator can claim this milestone.');
+      }
+      const nextMilestone = (course.rewardedMilestones || 0) + 1;
+      const requiredViews = nextMilestone * SKILLCOIN_RULES.CREATOR_VIEWS_PER_COIN;
+      if ((course.uniqueViewsCount || 0) < requiredViews) {
+        throw new Error(`Requires ${requiredViews} unique views to unlock milestone #${nextMilestone}.`);
+      }
+
+      const claimId = `${courseId}_milestone_${nextMilestone}`;
+      const claimRef = doc(firestore, 'rewardClaims', claimId);
+      const claimSnap = await tx.get(claimRef);
+      if (claimSnap.exists()) {
+        throw new Error('Milestone already claimed.');
+      }
+
+      const newBalance = (wallet.balance || 0) + 1;
+      tx.set(claimRef, {
+        id: claimId,
+        userId: creatorId,
+        claimType: 'creator_milestone',
+        claimKey: courseId,
+        amount: 1,
+        createdAt: serverTimestamp(),
+      });
+      tx.update(courseRef, {
+        rewardedMilestones: nextMilestone,
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(walletRef, {
+        balance: newBalance,
+        totalEarned: (wallet.totalEarned || 0) + 1,
+        lastActionRef: courseId,
+        updatedAt: serverTimestamp(),
+      });
+      const txId = makeId('tx');
+      tx.set(doc(firestore, 'coinTransactions', txId), {
+        id: txId,
+        userId: creatorId,
+        type: 'creator_view_reward',
+        amount: 1,
+        balanceAfter: newBalance,
+        reason: `Creator milestone: ${requiredViews} unique views on ${clampStr(course.title, 80)}`,
+        relatedId: courseId,
+        actorId: creatorId,
+        createdAt: serverTimestamp(),
+      });
+
+      return { awarded: true, newBalance, milestone: nextMilestone };
+    });
+  } catch (error) {
+    if (error instanceof Error && (error.message.includes('Requires') || error.message.includes('already claimed'))) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `courses/${courseId}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Wallet, Transactions & Daily Streaks
+// -----------------------------------------------------------------------------
+export function subscribeToWallet(
+  userId: string,
+  onData: (wallet: Wallet | null) => void,
+  onErr?: (err: unknown) => void
+): Unsubscribe {
+  const firestore = requireDb();
+  return onSnapshot(
+    doc(firestore, 'wallets', userId),
+    (snap) => onData(snap.exists() ? (snap.data() as Wallet) : null),
+    (error) => {
+      if (onErr) onErr(error);
+      else handleFirestoreError(error, OperationType.GET, `wallets/${userId}`);
+    }
+  );
+}
+
+export async function listUserTransactions(userId: string): Promise<CoinTransaction[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(
+      query(
+        collection(firestore, 'coinTransactions'),
+        where('userId', '==', userId),
+        limit(100)
+      )
+    );
+    return snap.docs
+      .map((d) => d.data() as CoinTransaction)
+      .sort((a, b) => timestampToMillis(b.createdAt) - timestampToMillis(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'coinTransactions');
+  }
+}
+
+export async function getStreakRecord(userId: string): Promise<StreakRecord | null> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDoc(doc(firestore, 'streaks', userId));
+    return snap.exists() ? (snap.data() as StreakRecord) : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `streaks/${userId}`);
+  }
+}
+
+export async function claimDailyStreak(userId: string): Promise<{
+  claimed: boolean;
+  alreadyClaimed: boolean;
+  currentStreak: number;
+  newBalance: number;
+}> {
+  const firestore = requireDb();
+  const dateKey = getUtcDateKey();
+  const yesterdayKey = getYesterdayUtcDateKey();
+  const claimId = `${userId}_streak_${dateKey}`;
+
+  const streakRef = doc(firestore, 'streaks', userId);
+  const walletRef = doc(firestore, 'wallets', userId);
+  const claimRef = doc(firestore, 'rewardClaims', claimId);
+
+  try {
+    return await runTransaction(firestore, async (tx) => {
+      const [streakSnap, walletSnap, claimSnap] = await Promise.all([
+        tx.get(streakRef),
+        tx.get(walletRef),
+        tx.get(claimRef),
+      ]);
+
+      if (!walletSnap.exists()) {
+        throw new Error('Wallet not initialized.');
+      }
+      const wallet = walletSnap.data() as Wallet;
+      const streak = streakSnap.exists()
+        ? (streakSnap.data() as StreakRecord)
+        : { userId, currentStreak: 0, longestStreak: 0, lastClaimDate: '', claimHistory: [], updatedAt: null };
+
+      if (claimSnap.exists() || streak.lastClaimDate === dateKey) {
+        return {
+          claimed: false,
+          alreadyClaimed: true,
+          currentStreak: streak.currentStreak,
+          newBalance: wallet.balance,
+        };
+      }
+
+      const nextStreak = streak.lastClaimDate === yesterdayKey ? streak.currentStreak + 1 : 1;
+      const longestStreak = Math.max(streak.longestStreak || 0, nextStreak);
+      const nextHistory = [dateKey, ...(streak.claimHistory || []).filter((d) => d !== dateKey)].slice(0, 365);
+      const reward = SKILLCOIN_RULES.DAILY_STREAK_REWARD;
+      const newBalance = (wallet.balance || 0) + reward;
+
+      tx.set(claimRef, {
+        id: claimId,
+        userId,
+        claimType: 'daily_streak',
+        claimKey: dateKey,
+        amount: reward,
+        createdAt: serverTimestamp(),
+      });
+
+      tx.update(streakRef, {
+        currentStreak: nextStreak,
+        longestStreak,
+        lastClaimDate: dateKey,
+        claimHistory: nextHistory,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.update(walletRef, {
+        balance: newBalance,
+        totalEarned: (wallet.totalEarned || 0) + reward,
+        lastActionRef: dateKey,
+        updatedAt: serverTimestamp(),
+      });
+
+      const txId = makeId('tx');
+      tx.set(doc(firestore, 'coinTransactions', txId), {
+        id: txId,
+        userId,
+        type: 'daily_streak',
+        amount: reward,
+        balanceAfter: newBalance,
+        reason: `Daily streak check-in (${dateKey}) — Day ${nextStreak}`,
+        relatedId: dateKey,
+        actorId: userId,
+        createdAt: serverTimestamp(),
+      });
+
+      return {
+        claimed: true,
+        alreadyClaimed: false,
+        currentStreak: nextStreak,
+        newBalance,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `streaks/${userId}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Free Skill Swaps
+// -----------------------------------------------------------------------------
+export async function listUserSwaps(userId: string): Promise<SwapRequest[]> {
+  const firestore = requireDb();
+  try {
+    const [sentSnap, recvSnap] = await Promise.all([
+      getDocs(query(collection(firestore, 'swapRequests'), where('fromUserId', '==', userId), limit(60))),
+      getDocs(query(collection(firestore, 'swapRequests'), where('toUserId', '==', userId), limit(60))),
+    ]);
+    const map = new Map<string, SwapRequest>();
+    for (const d of sentSnap.docs) map.set(d.id, d.data() as SwapRequest);
+    for (const d of recvSnap.docs) map.set(d.id, d.data() as SwapRequest);
+    return Array.from(map.values());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'swapRequests');
+  }
+}
+
+export async function createSwapRequest(params: {
+  fromUserId: string;
+  fromUserName: string;
+  toUserId: string;
+  toUserName: string;
+  offeredSkill: string;
+  requestedSkill: string;
+  note: string;
+}): Promise<string> {
+  const firestore = requireDb();
+  if (params.fromUserId === params.toUserId) {
+    throw new Error('Cannot propose a skill swap with yourself.');
+  }
+  const id = makeId('swap');
+  try {
+    const batch = writeBatch(firestore);
+    batch.set(doc(firestore, 'swapRequests', id), {
+      id,
+      fromUserId: params.fromUserId,
+      fromUserName: clampStr(params.fromUserName, 80) || 'Member',
+      toUserId: params.toUserId,
+      toUserName: clampStr(params.toUserName, 80) || 'Member',
+      offeredSkill: clampStr(params.offeredSkill, 100),
+      requestedSkill: clampStr(params.requestedSkill, 100),
+      note: clampStr(params.note, 500),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const notifId = makeId('notif');
+    batch.set(doc(firestore, 'notifications', notifId), {
+      id: notifId,
+      userId: params.toUserId,
+      type: 'swap',
+      title: 'New Skill Swap Request',
+      body: `${clampStr(params.fromUserName, 40)} offered "${clampStr(params.offeredSkill, 50)}" for "${clampStr(params.requestedSkill, 50)}".`,
+      read: false,
+      relatedId: id,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `swapRequests/${id}`);
+  }
+}
+
+export async function updateSwapStatus(swapId: string, status: SwapStatus): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await updateDoc(doc(firestore, 'swapRequests', swapId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `swapRequests/${swapId}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Free Participant-Only Messaging
+// -----------------------------------------------------------------------------
+export function getDeterministicConversationId(uidA: string, uidB: string): string {
+  const sorted = [uidA, uidB].sort();
+  return `conv_${sorted[0]}_${sorted[1]}`.slice(0, 128);
+}
+
+export async function getOrCreateConversation(params: {
+  myUid: string;
+  myName: string;
+  otherUid: string;
+  otherName: string;
+}): Promise<Conversation> {
+  const firestore = requireDb();
+  if (params.myUid === params.otherUid) {
+    throw new Error('Cannot open a direct message thread with yourself.');
+  }
+  const sorted = [params.myUid, params.otherUid].sort();
+  const convId = getDeterministicConversationId(params.myUid, params.otherUid);
+  const convRef = doc(firestore, 'conversations', convId);
+
+  try {
+    const snap = await getDoc(convRef);
+    if (snap.exists()) {
+      return snap.data() as Conversation;
+    }
+    const isSelfA = sorted[0] === params.myUid;
+    const payload = {
+      id: convId,
+      participantIds: sorted,
+      participantA: sorted[0],
+      participantB: sorted[1],
+      participantAName: clampStr(isSelfA ? params.myName : params.otherName, 80) || 'Member',
+      participantBName: clampStr(isSelfA ? params.otherName : params.myName, 80) || 'Member',
+      lastMessage: '',
+      lastSenderId: '',
+      blockedBy: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(convRef, payload);
+    const createdSnap = await getDoc(convRef);
+    return createdSnap.data() as Conversation;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `conversations/${convId}`);
+  }
+}
+
+export function subscribeToConversations(
+  userId: string,
+  onData: (list: Conversation[]) => void,
+  onErr?: (err: unknown) => void
+): Unsubscribe {
+  const firestore = requireDb();
+  const q = query(
+    collection(firestore, 'conversations'),
+    where('participantIds', 'array-contains', userId),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as Conversation)
+        .sort((a, b) => timestampToMillis(b.updatedAt) - timestampToMillis(a.updatedAt));
+      onData(list);
+    },
+    (error) => {
+      if (onErr) onErr(error);
+      else handleFirestoreError(error, OperationType.LIST, 'conversations');
+    }
+  );
+}
+
+export function subscribeToMessages(
+  conversationId: string,
+  onData: (list: ChatMessage[]) => void,
+  onErr?: (err: unknown) => void
+): Unsubscribe {
+  const firestore = requireDb();
+  const q = query(
+    collection(firestore, 'conversations', conversationId, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => d.data() as ChatMessage)),
+    (error) => {
+      if (onErr) onErr(error);
+      else handleFirestoreError(error, OperationType.LIST, `conversations/${conversationId}/messages`);
+    }
+  );
+}
+
+export async function sendMessage(params: {
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  recipientId: string;
+  text: string;
+}): Promise<void> {
+  const firestore = requireDb();
+  const msgId = makeId('msg');
+  const cleanText = clampStr(params.text, 2000);
+  if (!cleanText) return;
+
+  try {
+    const batch = writeBatch(firestore);
+    batch.set(doc(firestore, 'conversations', params.conversationId, 'messages', msgId), {
+      id: msgId,
+      conversationId: params.conversationId,
+      senderId: params.senderId,
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(firestore, 'conversations', params.conversationId), {
+      lastMessage: cleanText.slice(0, 500),
+      lastSenderId: params.senderId,
+      updatedAt: serverTimestamp(),
+    });
+    const notifId = makeId('notif');
+    batch.set(doc(firestore, 'notifications', notifId), {
+      id: notifId,
+      userId: params.recipientId,
+      type: 'message',
+      title: `New message from ${clampStr(params.senderName, 40)}`,
+      body: cleanText.slice(0, 120),
+      read: false,
+      relatedId: params.conversationId,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `conversations/${params.conversationId}/messages/${msgId}`);
+  }
+}
+
+export async function toggleBlockConversation(conversationId: string, blockedByUid: string): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await updateDoc(doc(firestore, 'conversations', conversationId), {
+      blockedBy: blockedByUid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `conversations/${conversationId}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Reports & Notifications
+// -----------------------------------------------------------------------------
+export async function createSafetyReport(params: {
+  reporterId: string;
+  targetType: 'user' | 'course' | 'skill' | 'message';
+  targetId: string;
+  reason: string;
+  details: string;
+}): Promise<void> {
+  const firestore = requireDb();
+  const id = makeId('rep');
+  try {
+    await setDoc(doc(firestore, 'reports', id), {
+      id,
+      reporterId: params.reporterId,
+      targetType: params.targetType,
+      targetId: clampStr(params.targetId, 128),
+      reason: clampStr(params.reason, 120),
+      details: clampStr(params.details, 1000),
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `reports/${id}`);
+  }
+}
+
+export function subscribeToNotifications(
+  userId: string,
+  onData: (list: AppNotification[]) => void
+): Unsubscribe {
+  const firestore = requireDb();
+  const q = query(
+    collection(firestore, 'notifications'),
+    where('userId', '==', userId),
+    limit(40)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as AppNotification)
+        .sort((a, b) => timestampToMillis(b.createdAt) - timestampToMillis(a.createdAt));
+      onData(list);
+    },
+    (error) => {
+      console.warn('Notifications listener error:', error);
+    }
+  );
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await updateDoc(doc(firestore, 'notifications', notificationId), { read: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `notifications/${notificationId}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Admin Moderation Queries & Mutations (Rules enforce isAdmin())
+// -----------------------------------------------------------------------------
+export async function adminListAllCourses(): Promise<Course[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(query(collection(firestore, 'courses'), limit(200)));
+    return snap.docs.map((d) => d.data() as Course);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'courses');
+  }
+}
+
+export async function adminListAllSkills(): Promise<SkillListing[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(query(collection(firestore, 'skills'), limit(200)));
+    return snap.docs.map((d) => d.data() as SkillListing);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'skills');
+  }
+}
+
+export async function adminListReports(): Promise<Report[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(query(collection(firestore, 'reports'), limit(100)));
+    return snap.docs.map((d) => d.data() as Report);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'reports');
+  }
+}
+
+export async function adminListAuditLogs(): Promise<AdminAuditLog[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(
+      query(collection(firestore, 'adminAuditLogs'), orderBy('createdAt', 'desc'), limit(100))
+    );
+    return snap.docs.map((d) => d.data() as AdminAuditLog);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'adminAuditLogs');
+  }
+}
+
+export async function adminSetCourseStatus(
+  courseId: string,
+  status: CourseStatus,
+  approverName?: string
+): Promise<void> {
+  const firestore = requireDb();
+  try {
+    const courseRef = doc(firestore, 'courses', courseId);
+    const snap = await getDoc(courseRef);
+    const batch = writeBatch(firestore);
+    const updatePayload: Record<string, unknown> = {
+      status,
+      updatedAt: serverTimestamp(),
+    };
+    if (snap.exists() && status === 'approved') {
+      const course = snap.data() as Course;
+      updatePayload.description = formatCourseDescriptionWithMeta(
+        course.description,
+        courseId,
+        approverName || 'Owner'
+      );
+    }
+    batch.update(courseRef, updatePayload);
+    if (snap.exists() && (status === 'approved' || status === 'rejected' || status === 'suspended')) {
+      const course = snap.data() as Course;
+      const nid = makeId('notif');
+      const statusLabel =
+        status === 'approved'
+          ? 'Approved & Live'
+          : status === 'rejected'
+          ? 'Declined'
+          : 'Suspended';
+      batch.set(doc(firestore, 'notifications', nid), {
+        id: nid,
+        userId: course.creatorId,
+        type: 'course',
+        title: `Course ${statusLabel}`,
+        body:
+          status === 'approved'
+            ? `"${clampStr(course.title, 80)}" is now approved and live in the Course Marketplace.`
+            : `"${clampStr(course.title, 80)}" was marked as ${status} by an administrator.`,
+        read: false,
+        relatedId: courseId,
+        createdAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `courses/${courseId}`);
+  }
+}
+
+export function isBroadcastVisibleToViewer(
+  broadcast: PlatformBroadcast | null | undefined,
+  viewer: { isSignedIn: boolean; isAdmin: boolean }
+): boolean {
+  if (!broadcast || !broadcast.active) return false;
+  if (broadcast.format === 'sml' && !broadcast.smlSource?.trim() && !broadcast.message?.trim()) return false;
+  if (broadcast.format !== 'sml' && !broadcast.message?.trim() && !broadcast.title?.trim()) return false;
+
+  if (broadcast.expiresAt && broadcast.expiresAt.trim()) {
+    const expMs = Date.parse(broadcast.expiresAt.trim());
+    if (Number.isFinite(expMs) && expMs <= Date.now()) {
+      return false;
+    }
+  }
+
+  const audience = broadcast.audience || 'all';
+  if (audience === 'guests') return !viewer.isSignedIn;
+  if (audience === 'members') return viewer.isSignedIn;
+  if (audience === 'admins') return viewer.isAdmin;
+  return true;
+}
+
+export function subscribeToBroadcasts(
+  onData: (slots: { header: PlatformBroadcast | null; popup: PlatformBroadcast | null }) => void
+): Unsubscribe {
+  const firestore = requireDb();
+  const q = query(collection(firestore, 'broadcasts'), limit(10));
+  return onSnapshot(
+    q,
+    (snap) => {
+      let header: PlatformBroadcast | null = null;
+      let popup: PlatformBroadcast | null = null;
+      for (const d of snap.docs) {
+        const data = d.data() as PlatformBroadcast;
+        if (d.id === 'header') header = data;
+        if (d.id === 'popup') popup = data;
+      }
+      onData({ header, popup });
+    },
+    (error) => {
+      console.warn('Broadcast listener error:', error);
+    }
+  );
+}
+
+export async function publishRichBroadcast(params: {
+  actorUid: string;
+  actorEmail: string;
+  slot: BroadcastMode | 'both';
+  format: BroadcastFormat;
+  title: string;
+  message: string;
+  smlSource?: string;
+  audience?: BroadcastAudience;
+  pinned?: boolean;
+  expiresAt?: string;
+}): Promise<void> {
+  const firestore = requireDb();
+  const format: BroadcastFormat =
+    params.format === 'markdown' ? 'markdown' : params.format === 'sml' ? 'sml' : 'text';
+  const smlSource = clampStr(params.smlSource || '', 16000);
+  const title = clampStr(params.title || (params.slot === 'header' ? 'Notice' : 'SkillSwap Announcement'), 120);
+  const message = clampStr(
+    params.message || (format === 'sml' ? title || 'SkillSwap SML Announcement' : ''),
+    30000
+  );
+
+  if (format === 'sml') {
+    const check = validateSmlSource(smlSource, { viewerIsSignedIn: true, viewerIsAdmin: true });
+    if (!check.ok) {
+      const firstErr = check.errors[0];
+      throw new Error(
+        firstErr
+          ? `SML validation error (Line ${firstErr.line}, Col ${firstErr.col}): ${firstErr.message}`
+          : 'Invalid SML announcement.'
+      );
+    }
+  } else if (!message.trim()) {
+    throw new Error(
+      format === 'markdown'
+        ? 'Enter Markdown announcement content first.'
+        : 'Enter an announcement message first.'
+    );
+  }
+
+  const audience: BroadcastAudience =
+    params.audience === 'guests' || params.audience === 'members' || params.audience === 'admins'
+      ? params.audience
+      : 'all';
+  const pinned = Boolean(params.pinned);
+  const expiresAt = clampStr(params.expiresAt || '', 64);
+
+  const slots: BroadcastMode[] = params.slot === 'both' ? ['header', 'popup'] : [params.slot];
+
+  try {
+    for (const s of slots) {
+      const ref = doc(firestore, 'broadcasts', s);
+      const snap = await getDoc(ref);
+      const prevRev = snap.exists() ? Number((snap.data() as PlatformBroadcast).revision ?? 0) : 0;
+      await setDoc(ref, {
+        id: s,
+        mode: s,
+        active: true,
+        title,
+        message,
+        format,
+        smlSource: format === 'sml' ? smlSource : '',
+        audience,
+        pinned,
+        expiresAt,
+        authorId: params.actorUid,
+        revision: prevRev + 1,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const auditId = makeId('audit');
+    await setDoc(doc(firestore, 'adminAuditLogs', auditId), {
+      id: auditId,
+      adminId: params.actorUid,
+      adminEmail: clampStr(params.actorEmail || 'admin@skillswap', 256),
+      command: `broadcast:${format}:${slots.join('+')}`,
+      targetUserId: '',
+      targetLabel: `broadcast:${slots.join('+')}`,
+      amount: 0,
+      beforeBalance: 0,
+      afterBalance: 0,
+      reason: clampStr(
+        `Published ${format.toUpperCase()} announcement (${audience}${pinned ? ', pinned' : ''}): ${title || message}`,
+        300
+      ),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'broadcasts');
+  }
+}
+
+export async function clearBroadcastSlot(params: {
+  actorUid: string;
+  actorEmail: string;
+  slot: BroadcastMode | 'both';
+}): Promise<void> {
+  const firestore = requireDb();
+  const slots: BroadcastMode[] = params.slot === 'both' ? ['header', 'popup'] : [params.slot];
+  try {
+    for (const s of slots) {
+      const ref = doc(firestore, 'broadcasts', s);
+      const snap = await getDoc(ref);
+      const prevRev = snap.exists() ? Number((snap.data() as PlatformBroadcast).revision ?? 0) : 0;
+      await setDoc(ref, {
+        id: s,
+        mode: s,
+        active: false,
+        title: '',
+        message: '',
+        format: 'text',
+        smlSource: '',
+        audience: 'all',
+        pinned: false,
+        expiresAt: '',
+        authorId: params.actorUid,
+        revision: prevRev + 1,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const auditId = makeId('audit');
+    await setDoc(doc(firestore, 'adminAuditLogs', auditId), {
+      id: auditId,
+      adminId: params.actorUid,
+      adminEmail: clampStr(params.actorEmail || 'admin@skillswap', 256),
+      command: `broadcast:off:${slots.join('+')}`,
+      targetUserId: '',
+      targetLabel: `broadcast:${slots.join('+')}`,
+      amount: 0,
+      beforeBalance: 0,
+      afterBalance: 0,
+      reason: `Turned off ${slots.join(' & ')} broadcast slot(s)`,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'broadcasts');
+  }
+}
+
+export async function listAnnouncementDrafts(): Promise<AnnouncementDraft[]> {
+  const firestore = requireDb();
+  try {
+    const q = query(collection(firestore, 'announcementDrafts'), orderBy('updatedAt', 'desc'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as AnnouncementDraft);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'announcementDrafts');
+  }
+}
+
+export async function saveAnnouncementDraft(params: {
+  id?: string;
+  actorUid: string;
+  actorEmail: string;
+  title: string;
+  message: string;
+  format: BroadcastFormat;
+  smlSource?: string;
+  slot: BroadcastMode | 'both';
+  audience: BroadcastAudience;
+  pinned: boolean;
+  expiresAt: string;
+  status?: AnnouncementDraftStatus;
+}): Promise<AnnouncementDraft> {
+  const firestore = requireDb();
+  const draftId = params.id && /^[a-zA-Z0-9_-]{1,128}$/.test(params.id) ? params.id : makeId('draft');
+  const ref = doc(firestore, 'announcementDrafts', draftId);
+  const title = clampStr(params.title || 'Untitled Draft', 120);
+  const message = clampStr(params.message || '', 30000);
+  const format: BroadcastFormat =
+    params.format === 'markdown' ? 'markdown' : params.format === 'sml' ? 'sml' : 'text';
+  const smlSource = clampStr(params.smlSource || '', 16000);
+  const slot: BroadcastMode | 'both' =
+    params.slot === 'header' || params.slot === 'popup' ? params.slot : 'both';
+  const audience: BroadcastAudience =
+    params.audience === 'guests' || params.audience === 'members' || params.audience === 'admins'
+      ? params.audience
+      : 'all';
+  const pinned = Boolean(params.pinned);
+  const expiresAt = clampStr(params.expiresAt || '', 64);
+  const status: AnnouncementDraftStatus =
+    params.status === 'published' || params.status === 'archived' ? params.status : 'draft';
+
+  try {
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      await updateDoc(ref, {
+        title,
+        message,
+        format,
+        smlSource,
+        slot,
+        audience,
+        pinned,
+        expiresAt,
+        status,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id: draftId,
+        title,
+        message,
+        format,
+        smlSource,
+        slot,
+        audience,
+        pinned,
+        expiresAt,
+        status,
+        authorId: params.actorUid,
+        authorEmail: clampStr(params.actorEmail || 'admin@skillswap', 256),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const updatedSnap = await getDoc(ref);
+    return updatedSnap.data() as AnnouncementDraft;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `announcementDrafts/${draftId}`);
+  }
+}
+
+export async function deleteAnnouncementDraft(draftId: string): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await deleteDoc(doc(firestore, 'announcementDrafts', draftId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `announcementDrafts/${draftId}`);
+  }
+}
+
+export function adminSubscribePendingCourses(
+  onData: (pendingCourses: Course[]) => void
+): Unsubscribe {
+  const firestore = requireDb();
+  const q = query(collection(firestore, 'courses'), where('status', '==', 'pending'), limit(2000));
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => d.data() as Course)),
+    (error) => {
+      console.warn('Pending courses listener error:', error);
+    }
+  );
+}
+
+export function adminSubscribePendingCourseChanges(
+  onData: (pendingChanges: CourseChangeRequest[]) => void
+): Unsubscribe {
+  const firestore = requireDb();
+  const q = query(collection(firestore, 'courseChangeRequests'), where('status', '==', 'pending'), limit(2000));
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => d.data() as CourseChangeRequest)),
+    (error) => {
+      console.warn('Pending course changes listener error:', error);
+    }
+  );
+}
+
+export async function adminListPendingCourseChanges(): Promise<CourseChangeRequest[]> {
+  const firestore = requireDb();
+  try {
+    const snap = await getDocs(
+      query(collection(firestore, 'courseChangeRequests'), where('status', '==', 'pending'), limit(2000))
+    );
+    return snap.docs.map((d) => d.data() as CourseChangeRequest);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'courseChangeRequests');
+  }
+}
+
+export async function adminReviewCourseChangeRequest(
+  courseId: string,
+  decision: 'approved' | 'rejected',
+  reviewNote = '',
+  approverName?: string
+): Promise<void> {
+  const firestore = requireDb();
+  try {
+    const reqRef = doc(firestore, 'courseChangeRequests', courseId);
+    const reqSnap = await getDoc(reqRef);
+    if (!reqSnap.exists()) {
+      throw new Error(`No pending change request found for course "${courseId}".`);
+    }
+    const reqData = reqSnap.data() as CourseChangeRequest;
+
+    if (decision === 'approved') {
+      const stagedLessons = await listCourseLessons(courseId, true, 'courseChangeRequests');
+      if (stagedLessons.length > 0) {
+        await syncLessonsToCollection('courses', courseId, reqData.creatorId, stagedLessons);
+      }
+
+      const courseRef = doc(firestore, 'courses', courseId);
+      const formattedDescription = formatCourseDescriptionWithMeta(
+        reqData.description,
+        courseId,
+        approverName || 'Owner'
+      );
+      await updateDoc(courseRef, {
+        title: clampStr(reqData.title, 120),
+        description: clampStr(formattedDescription, 2400),
+        category: clampStr(reqData.category, 60),
+        level: reqData.level,
+        price: Math.max(0, Math.min(SKILLCOIN_RULES.MAX_COURSE_PRICE, Math.round(reqData.price))),
+        thumbnailUrl: clampStr(reqData.thumbnailUrl, 1000),
+        previewVideoUrl: clampStr(reqData.previewVideoUrl, 1000),
+        assetUrl: clampStr(reqData.assetUrl, 1000),
+        assetFilename: clampStr(reqData.assetFilename, 255),
+        syllabusSummary: clampStr(reqData.syllabusSummary, 2000),
+        status: 'approved',
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const cleanNote = clampStr(
+      reviewNote || (decision === 'approved' ? 'Approved and applied to live course.' : 'Change request declined by admin.'),
+      300
+    );
+    const batch = writeBatch(firestore);
+    batch.update(reqRef, {
+      status: decision,
+      reviewNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+    const nid = makeId('notif');
+    batch.set(doc(firestore, 'notifications', nid), {
+      id: nid,
+      userId: reqData.creatorId,
+      type: 'course',
+      title: decision === 'approved' ? 'Course Update Approved' : 'Course Update Declined',
+      body:
+        decision === 'approved'
+          ? `Your submitted changes for "${clampStr(reqData.title, 80)}" are now approved and live.`
+          : `Your proposed edits for "${clampStr(reqData.title, 80)}" were declined. The previous approved version stays live.`,
+      read: false,
+      relatedId: courseId,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `courseChangeRequests/${courseId}`);
+  }
+}
+
+export async function adminSetSkillStatus(skillId: string, status: ModerationStatus): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await updateDoc(doc(firestore, 'skills', skillId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `skills/${skillId}`);
+  }
+}
+
+export async function adminSetUserAccountStatus(uid: string, status: 'active' | 'suspended'): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await updateDoc(doc(firestore, 'users', uid), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
+export async function adminUpsertCategory(params: {
+  id?: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+}): Promise<void> {
+  const firestore = requireDb();
+  const id = params.id || makeId('cat');
+  const slug = params.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'category';
+  try {
+    if (!params.id) {
+      await setDoc(doc(firestore, 'skillCategories', id), {
+        id,
+        name: clampStr(params.name, 60),
+        slug,
+        description: clampStr(params.description, 240),
+        sortOrder: Math.max(0, Math.min(1000, Math.round(params.sortOrder))),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(firestore, 'skillCategories', id), {
+        name: clampStr(params.name, 60),
+        slug,
+        description: clampStr(params.description, 240),
+        sortOrder: Math.max(0, Math.min(1000, Math.round(params.sortOrder))),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, params.id ? OperationType.UPDATE : OperationType.CREATE, `skillCategories/${id}`);
+  }
+}
+
+export async function adminDeleteCategory(categoryId: string): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await deleteDoc(doc(firestore, 'skillCategories', categoryId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `skillCategories/${categoryId}`);
+  }
+}
+
+export async function adminResolveReport(reportId: string, status: 'resolved' | 'dismissed'): Promise<void> {
+  const firestore = requireDb();
+  try {
+    await updateDoc(doc(firestore, 'reports', reportId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `reports/${reportId}`);
+  }
+}
+
+export async function adminExecuteCommandViaFirestore(
+  rawCommand: string,
+  actor: { uid: string; email: string }
+): Promise<{
+  ok: boolean;
+  action: string;
+  message: string;
+  count?: number;
+  users?: Array<{
+    uid: string;
+    email: string;
+    displayName: string;
+    username: string;
+    role: string;
+    status: string;
+    balance: number;
+  }>;
+  table?: {
+    headers: string[];
+    rows: string[][];
+  };
+  lines?: string[];
+  refreshScopes?: Array<'users' | 'courses' | 'skills' | 'reports' | 'categories' | 'audit' | 'wallet'>;
+  targetUid?: string;
+  targetLabel?: string;
+  amount?: number;
+  beforeBalance?: number;
+  afterBalance?: number;
+  auditId?: string;
+}> {
+  const firestore = requireDb();
+  const actorEmail = (actor.email || '').toLowerCase();
+  const isOwnerActor = actorEmail === OWNER_EMAIL;
+  if (!isOwnerActor) {
+    const adminSnap = await getDoc(doc(firestore, 'admins', actor.uid));
+    if (!adminSnap.exists()) {
+      throw new Error('Forbidden: Administrator privileges required.');
+    }
+  }
+
+  const trimmed = rawCommand.trim();
+  if (!trimmed) {
+    throw new Error(`Empty command. Run /help to inspect all ${ADMIN_COMMAND_REFERENCE.length} admin console commands.`);
+  }
+
+  const tokens = tokenizeAdminCommand(trimmed);
+  const rawHead = (tokens[0] || '').toLowerCase();
+  const cmd = rawHead.startsWith('/') ? rawHead.slice(1) : rawHead;
+  const args = tokens.slice(1);
+  const cleanToken = (t: string | undefined) => (t || '').replace(/^[#@]+/, '').trim();
+  const parseWholeInt = (val: string | undefined, min: number, max: number, label: string): number => {
+    const clean = (val || '').replace(/^#/, '').trim();
+    if (!/^\d+$/.test(clean)) {
+      throw new Error(`Invalid ${label}: must be a whole integer between ${min} and ${max}.`);
+    }
+    const n = Number(clean);
+    if (!Number.isSafeInteger(n) || n < min || n > max) {
+      throw new Error(`Invalid ${label}: must be between ${min} and ${max}.`);
+    }
+    return n;
+  };
+
+  class CommandValidationError extends Error {}
+
+  const writeAuditLog = async (params: {
+    targetUserId?: string;
+    targetLabel: string;
+    amount?: number;
+    beforeBalance?: number;
+    afterBalance?: number;
+    reason: string;
+  }): Promise<string> => {
+    const auditId = makeId('audit');
+    await setDoc(doc(firestore, 'adminAuditLogs', auditId), {
+      id: auditId,
+      adminId: actor.uid,
+      adminEmail: (actorEmail || 'admin').slice(0, 256),
+      command: trimmed.slice(0, 240),
+      targetUserId: (params.targetUserId || '').slice(0, 128),
+      targetLabel: params.targetLabel.slice(0, 160),
+      amount: Math.round(params.amount ?? 0),
+      beforeBalance: Math.round(params.beforeBalance ?? 0),
+      afterBalance: Math.round(params.afterBalance ?? 0),
+      reason: params.reason.slice(0, 300),
+      createdAt: serverTimestamp(),
+    });
+    return auditId;
+  };
+
+  const loadDirectory = async () => {
+    const [uSnap, pSnap, wSnap, aSnap] = await Promise.all([
+      getDocs(query(collection(firestore, 'users'), limit(200))),
+      getDocs(query(collection(firestore, 'publicProfiles'), limit(200))),
+      getDocs(query(collection(firestore, 'wallets'), limit(200))),
+      getDocs(query(collection(firestore, 'admins'), limit(200))),
+    ]);
+    const usersList: Record<string, unknown>[] = uSnap.docs.map((d) => ({
+      _id: d.id,
+      ...(d.data() as Record<string, unknown>),
+    }));
+    const profileByUid = new Map<string, Record<string, unknown>>();
+    for (const d of pSnap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      profileByUid.set(String(data.uid || d.id), data);
+    }
+    const walletByUid = new Map<string, Record<string, unknown>>();
+    for (const d of wSnap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      walletByUid.set(String(data.userId || d.id), data);
+    }
+    const adminIds = new Set<string>(aSnap.docs.map((d) => d.id));
+    return { usersList, profileByUid, walletByUid, adminIds };
+  };
+
+  const resolveEffectiveRole = (u: Record<string, unknown> | null, uid: string, adminIds: Set<string>): string => {
+    const email = String(u?.email || '').toLowerCase();
+    if (email === OWNER_EMAIL) return 'owner';
+    if (adminIds.has(uid) || String(u?.role || '').toLowerCase() === 'admin') return 'admin';
+    return 'member';
+  };
+
+  const resolveUserTarget = async (rawTarget: string | undefined) => {
+    const key = cleanToken(rawTarget);
+    if (!key) {
+      throw new CommandValidationError('Target user required (#me, UID, email, or username).');
+    }
+    const { usersList, profileByUid, walletByUid, adminIds } = await loadDirectory();
+    if (key.toLowerCase() === 'me') {
+      const u = usersList.find((row) => String(row.uid || row._id) === actor.uid);
+      return {
+        uid: actor.uid,
+        label: String(u?.email || actorEmail || actor.uid),
+        userDoc: u || null,
+        profileDoc: profileByUid.get(actor.uid) || null,
+        walletDoc: walletByUid.get(actor.uid) || null,
+        adminIds,
+      };
+    }
+    const needle = key.toLowerCase();
+    const matches = usersList.filter((u) => {
+      const uid = String(u.uid || u._id);
+      const prof = profileByUid.get(uid);
+      const email = String(u.email || '').toLowerCase();
+      const username = String(prof?.username || '').toLowerCase();
+      return uid.toLowerCase() === needle || email === needle || username === needle;
+    });
+    if (matches.length === 0) {
+      throw new CommandValidationError(`Target user "#${key}" was not found. Run /list to inspect UIDs, usernames, or emails.`);
+    }
+    if (matches.length > 1) {
+      throw new CommandValidationError(`Target "#${key}" matched multiple users. Specify exact UID or email.`);
+    }
+    const uid = String(matches[0].uid || matches[0]._id);
+    return {
+      uid,
+      label: String(matches[0].email || matches[0].displayName || uid),
+      userDoc: matches[0],
+      profileDoc: profileByUid.get(uid) || null,
+      walletDoc: walletByUid.get(uid) || null,
+      adminIds,
+    };
+  };
+
+  const adjustCoins = async (targetUid: string, targetLabel: string, signedDelta: number, reasonText: string) => {
+    const walletRef = doc(firestore, 'wallets', targetUid);
+    const txId = makeId('admintx');
+    const auditId = makeId('audit');
+
+    const res = await runTransaction(firestore, async (tx) => {
+      const walletSnap = await tx.get(walletRef);
+      const current = walletSnap.exists() ? (walletSnap.data() as Wallet) : null;
+      const beforeBalance = Number(current?.balance ?? 0);
+      const totalEarned = Number(current?.totalEarned ?? 0);
+      const totalSpent = Number(current?.totalSpent ?? 0);
+      const afterBalance = beforeBalance + signedDelta;
+
+      if (afterBalance < 0) {
+        throw new CommandValidationError(
+          `Insufficient balance: ${targetLabel} currently has ${beforeBalance} SkillCoins, cannot remove ${Math.abs(signedDelta)}.`
+        );
+      }
+
+      const nextWallet = {
+        userId: targetUid,
+        balance: afterBalance,
+        totalEarned: signedDelta > 0 ? totalEarned + signedDelta : totalEarned,
+        totalSpent: signedDelta < 0 ? totalSpent + Math.abs(signedDelta) : totalSpent,
+        lastActionRef: `admin_${auditId}`,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (walletSnap.exists()) {
+        tx.update(walletRef, nextWallet);
+      } else {
+        tx.set(walletRef, nextWallet);
+      }
+
+      if (signedDelta !== 0) {
+        tx.set(doc(firestore, 'coinTransactions', txId), {
+          id: txId,
+          userId: targetUid,
+          type: signedDelta > 0 ? 'admin_grant' : 'admin_deduct',
+          amount: signedDelta,
+          balanceAfter: afterBalance,
+          reason: reasonText.slice(0, 240),
+          relatedId: auditId,
+          actorId: actor.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      tx.set(doc(firestore, 'adminAuditLogs', auditId), {
+        id: auditId,
+        adminId: actor.uid,
+        adminEmail: (actorEmail || 'admin').slice(0, 256),
+        command: trimmed.slice(0, 240),
+        targetUserId: targetUid,
+        targetLabel: targetLabel.slice(0, 160),
+        amount: Math.abs(signedDelta),
+        beforeBalance,
+        afterBalance,
+        reason: reasonText.slice(0, 300),
+        createdAt: serverTimestamp(),
+      });
+
+      return { beforeBalance, afterBalance };
+    });
+
+    return { ...res, auditId };
+  };
+
+  try {
+    // 1. /help
+    if (cmd === 'help' || cmd === '?') {
+      const catFilter = args.join(' ').trim().toLowerCase();
+      const filtered = ADMIN_COMMAND_REFERENCE.filter(
+        (c) =>
+          (isOwnerActor || !c.ownerOnly) &&
+          (!catFilter ||
+            c.category.toLowerCase().includes(catFilter) ||
+            c.command.toLowerCase().includes(catFilter))
+      );
+      return {
+        ok: true,
+        action: 'help',
+        message: `Showing ${filtered.length} SkillSwap ${isOwnerActor ? 'Owner' : 'Admin'} Console command(s):`,
+        lines: filtered.map((c) => `${c.usage}${c.ownerOnly ? ' [OWNER]' : ''} — ${c.description}`),
+      };
+    }
+
+    // 2. /list
+    if (cmd === 'list') {
+      if (args.length > 1) throw new CommandValidationError('Usage: /List [optional-filter]');
+      const { usersList, profileByUid, walletByUid, adminIds } = await loadDirectory();
+      const filter = cleanToken(args[0]).toLowerCase();
+      const combined = usersList
+        .map((u) => {
+          const uid = String(u.uid || u._id);
+          const prof = profileByUid.get(uid);
+          const wal = walletByUid.get(uid);
+          return {
+            uid,
+            email: String(u.email || ''),
+            displayName: String(u.displayName || prof?.displayName || 'Member'),
+            username: String(prof?.username || ''),
+            role: resolveEffectiveRole(u, uid, adminIds),
+            status: String(u.status || 'active'),
+            balance: Number(wal?.balance ?? 0),
+          };
+        })
+        .filter((row) => {
+          if (!filter) return true;
+          return (
+            row.uid.toLowerCase().includes(filter) ||
+            row.email.toLowerCase().includes(filter) ||
+            row.username.toLowerCase().includes(filter) ||
+            row.displayName.toLowerCase().includes(filter) ||
+            row.role.toLowerCase() === filter ||
+            row.status.toLowerCase() === filter
+          );
+        });
+      return {
+        ok: true,
+        action: 'list',
+        count: combined.length,
+        users: combined,
+        message: `Listed ${combined.length} user(s).`,
+      };
+    }
+
+    // 3. /user <target>
+    if (cmd === 'user') {
+      if (args.length !== 1) throw new CommandValidationError('Usage: /user <target>');
+      const target = await resolveUserTarget(args[0]);
+      const streakSnap = await getDoc(doc(firestore, 'streaks', target.uid));
+      const st = streakSnap.exists() ? (streakSnap.data() as StreakRecord) : null;
+      const effectiveRole = resolveEffectiveRole(target.userDoc, target.uid, target.adminIds);
+      return {
+        ok: true,
+        action: 'user',
+        message: `Account summary for ${target.label}:`,
+        lines: [
+          `UID: ${target.uid}`,
+          `Email: ${String(target.userDoc?.email || target.label)}`,
+          `Display Name: ${String(target.userDoc?.displayName || target.profileDoc?.displayName || 'Member')}`,
+          `Username: @${String(target.profileDoc?.username || 'n/a')}`,
+          `Rank / Role: ${effectiveRole} · Status: ${String(target.userDoc?.status || 'active')}`,
+          `Wallet: ${Number(target.walletDoc?.balance ?? 0)} SC (Earned: ${Number(target.walletDoc?.totalEarned ?? 0)} · Spent: ${Number(target.walletDoc?.totalSpent ?? 0)})`,
+          `Standing: ${String(target.profileDoc?.league || 'Bronze')} League · ${Number(target.profileDoc?.xp ?? 0)} XP`,
+          `Streak: ${st?.currentStreak ?? 0}d current (Longest: ${st?.longestStreak ?? 0}d · Last: ${st?.lastClaimDate || 'never'})`,
+        ],
+      };
+    }
+
+    // 4 & 5. /ban & /unban
+    if (cmd === 'ban' || cmd === 'suspend' || cmd === 'unban' || cmd === 'restore') {
+      if (args.length !== 1) throw new CommandValidationError(`Usage: /${cmd} <target>`);
+      const target = await resolveUserTarget(args[0]);
+      const targetEmail = String(target.userDoc?.email || '').toLowerCase();
+      const nextStatus: 'active' | 'suspended' = cmd === 'ban' || cmd === 'suspend' ? 'suspended' : 'active';
+      if (nextStatus === 'suspended' && (target.uid === actor.uid || targetEmail === OWNER_EMAIL)) {
+        throw new CommandValidationError('Safety guard: cannot suspend the Owner or active admin account.');
+      }
+      await updateDoc(doc(firestore, 'users', target.uid), {
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+      const auditId = await writeAuditLog({
+        targetUserId: target.uid,
+        targetLabel: target.label,
+        reason: `Account status changed to ${nextStatus} via Admin Console`,
+      });
+      return {
+        ok: true,
+        action: cmd,
+        auditId,
+        refreshScopes: ['users', 'audit'],
+        message: `User ${target.label} is now ${nextStatus}.`,
+      };
+    }
+
+    // 6. /rename <target> <newName>
+    if (cmd === 'rename') {
+      if (args.length < 2) throw new CommandValidationError('Usage: /rename <target> <newName>');
+      const target = await resolveUserTarget(args[0]);
+      const targetEmail = String(target.userDoc?.email || '').toLowerCase();
+      if (!isOwnerActor && targetEmail === OWNER_EMAIL) {
+        throw new CommandValidationError('Safety guard: Owner account cannot be renamed.');
+      }
+      const newName = clampStr(args.slice(1).join(' '), 80);
+      if (!newName) throw new CommandValidationError('New display name cannot be empty.');
+      const batch = writeBatch(firestore);
+      batch.update(doc(firestore, 'users', target.uid), { displayName: newName, updatedAt: serverTimestamp() });
+      batch.update(doc(firestore, 'publicProfiles', target.uid), { displayName: newName, updatedAt: serverTimestamp() });
+      await batch.commit();
+      const auditId = await writeAuditLog({
+        targetUserId: target.uid,
+        targetLabel: target.label,
+        reason: `Renamed user to "${newName}"`,
+      });
+      return {
+        ok: true,
+        action: 'rename',
+        auditId,
+        refreshScopes: ['users', 'audit'],
+        message: `Renamed ${target.label} to "${newName}".`,
+      };
+    }
+
+    // 7 & 8. /setxp & /addxp
+    if (cmd === 'setxp' || cmd === 'addxp') {
+      if (args.length !== 2) throw new CommandValidationError(`Usage: /${cmd} <target> <amount>`);
+      const target = await resolveUserTarget(args[0]);
+      const val = parseWholeInt(args[1], cmd === 'addxp' ? 1 : 0, cmd === 'addxp' ? 100000 : 1000000, 'XP');
+      const currentXp = Number(target.profileDoc?.xp ?? 0);
+      const nextXp = cmd === 'addxp' ? currentXp + val : val;
+      await updateDoc(doc(firestore, 'publicProfiles', target.uid), {
+        xp: nextXp,
+        updatedAt: serverTimestamp(),
+      });
+      const auditId = await writeAuditLog({
+        targetUserId: target.uid,
+        targetLabel: target.label,
+        amount: val,
+        beforeBalance: currentXp,
+        afterBalance: nextXp,
+        reason: `Updated XP: ${currentXp} -> ${nextXp}`,
+      });
+      return {
+        ok: true,
+        action: cmd,
+        auditId,
+        refreshScopes: ['users', 'audit'],
+        message: `Updated XP for ${target.label}: ${currentXp} -> ${nextXp} XP.`,
+      };
+    }
+
+    // 9. /setleague <target> <tier>
+    if (cmd === 'setleague') {
+      if (args.length !== 2) throw new CommandValidationError('Usage: /setleague <target> <Bronze|Silver|Gold|Atelier>');
+      const target = await resolveUserTarget(args[0]);
+      const leagueMap: Record<string, 'Bronze' | 'Silver' | 'Gold' | 'Atelier'> = {
+        bronze: 'Bronze',
+        silver: 'Silver',
+        gold: 'Gold',
+        atelier: 'Atelier',
+      };
+      const nextLeague = leagueMap[args[1].toLowerCase()];
+      if (!nextLeague) throw new CommandValidationError('League must be Bronze, Silver, Gold, or Atelier.');
+      await updateDoc(doc(firestore, 'publicProfiles', target.uid), {
+        league: nextLeague,
+        updatedAt: serverTimestamp(),
+      });
+      const auditId = await writeAuditLog({
+        targetUserId: target.uid,
+        targetLabel: target.label,
+        reason: `League changed to ${nextLeague}`,
+      });
+      return {
+        ok: true,
+        action: 'setleague',
+        auditId,
+        refreshScopes: ['users', 'audit'],
+        message: `Set ${target.label} league standing to ${nextLeague}.`,
+      };
+    }
+
+    // 10. /setrole <target> <member|admin> (Owner only, hidden from Admins)
+    if (cmd === 'setrole') {
+      if (!isOwnerActor) {
+        const visibleCount = ADMIN_COMMAND_REFERENCE.filter((c) => !c.ownerOnly).length;
+        throw new CommandValidationError(`Unknown command "${tokens[0]}". Run /help to see all ${visibleCount} commands.`);
+      }
+      if (args.length !== 2) throw new CommandValidationError('Usage: /setrole <target> <member|admin>');
+      const target = await resolveUserTarget(args[0]);
+      const targetEmail = String(target.userDoc?.email || '').toLowerCase();
+      if (targetEmail === OWNER_EMAIL) {
+        throw new CommandValidationError('Safety guard: Owner rank cannot be downgraded via /setrole.');
+      }
+      const role = args[1].toLowerCase();
+      if (role !== 'member' && role !== 'admin') {
+        throw new CommandValidationError('Role must be "member" or "admin".');
+      }
+      if (role === 'admin') {
+        const auditId = makeId('audit');
+        const batch = writeBatch(firestore);
+        batch.set(doc(firestore, 'admins', target.uid), {
+          uid: target.uid,
+          email: (targetEmail || target.label).slice(0, 256),
+          grantedBy: actor.uid,
+          createdAt: serverTimestamp(),
+        });
+        batch.update(doc(firestore, 'users', target.uid), {
+          role: 'admin',
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(firestore, 'adminAuditLogs', auditId), {
+          id: auditId,
+          adminId: actor.uid,
+          adminEmail: (actorEmail || 'owner').slice(0, 256),
+          command: trimmed.slice(0, 240),
+          targetUserId: target.uid,
+          targetLabel: target.label.slice(0, 160),
+          amount: 0,
+          beforeBalance: 0,
+          afterBalance: 1,
+          reason: `Updated account role to admin via /setrole`,
+          createdAt: serverTimestamp(),
+        });
+        await batch.commit();
+        return {
+          ok: true,
+          action: 'setrole',
+          targetUid: target.uid,
+          targetLabel: target.label,
+          auditId,
+          refreshScopes: ['users', 'audit'],
+          message: `Updated ${target.label} rank to admin.`,
+        };
+      }
+      await deleteDoc(doc(firestore, 'admins', target.uid));
+      const auditId = makeId('audit');
+      const batch = writeBatch(firestore);
+      batch.update(doc(firestore, 'users', target.uid), {
+        role: 'member',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(firestore, 'adminAuditLogs', auditId), {
+        id: auditId,
+        adminId: actor.uid,
+        adminEmail: (actorEmail || 'owner').slice(0, 256),
+        command: trimmed.slice(0, 240),
+        targetUserId: target.uid,
+        targetLabel: target.label.slice(0, 160),
+        amount: 0,
+        beforeBalance: 1,
+        afterBalance: 0,
+        reason: `Updated account role to member via /setrole`,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return {
+        ok: true,
+        action: 'setrole',
+        targetUid: target.uid,
+        targetLabel: target.label,
+        auditId,
+        refreshScopes: ['users', 'audit'],
+        message: `Updated ${target.label} rank to member.`,
+      };
+    }
+
+    // 10b. /rankup <target> (Owner only, hidden from Admins)
+    if (cmd === 'rankup') {
+      if (!isOwnerActor) {
+        const visibleCount = ADMIN_COMMAND_REFERENCE.filter((c) => !c.ownerOnly).length;
+        throw new CommandValidationError(`Unknown command "${tokens[0]}". Run /help to see all ${visibleCount} commands.`);
+      }
+      if (args.length !== 1) throw new CommandValidationError('Usage: /rankup <target>');
+      const target = await resolveUserTarget(args[0]);
+      const targetEmail = String(target.userDoc?.email || '').toLowerCase();
+      if (targetEmail === OWNER_EMAIL) {
+        return {
+          ok: true,
+          action: 'rankup',
+          targetUid: target.uid,
+          targetLabel: target.label,
+          message: `${target.label} already holds Owner rank (highest privileges).`,
+        };
+      }
+      const auditId = makeId('audit');
+      const batch = writeBatch(firestore);
+      batch.set(doc(firestore, 'admins', target.uid), {
+        uid: target.uid,
+        email: (targetEmail || target.label).slice(0, 256),
+        grantedBy: actor.uid,
+        createdAt: serverTimestamp(),
+      });
+      batch.update(doc(firestore, 'users', target.uid), {
+        role: 'admin',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(firestore, 'adminAuditLogs', auditId), {
+        id: auditId,
+        adminId: actor.uid,
+        adminEmail: (actorEmail || 'owner').slice(0, 256),
+        command: trimmed.slice(0, 240),
+        targetUserId: target.uid,
+        targetLabel: target.label.slice(0, 160),
+        amount: 0,
+        beforeBalance: 0,
+        afterBalance: 1,
+        reason: `Promoted ${target.label} to Admin rank via /rankup`,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return {
+        ok: true,
+        action: 'rankup',
+        targetUid: target.uid,
+        targetLabel: target.label,
+        auditId,
+        refreshScopes: ['users', 'audit'],
+        message: `Promoted ${target.label} to Admin rank.`,
+      };
+    }
+
+    // 10c. /rankdown <target> (Owner only, hidden from Admins)
+    if (cmd === 'rankdown') {
+      if (!isOwnerActor) {
+        const visibleCount = ADMIN_COMMAND_REFERENCE.filter((c) => !c.ownerOnly).length;
+        throw new CommandValidationError(`Unknown command "${tokens[0]}". Run /help to see all ${visibleCount} commands.`);
+      }
+      if (args.length !== 1) throw new CommandValidationError('Usage: /rankdown <target>');
+      const target = await resolveUserTarget(args[0]);
+      const targetEmail = String(target.userDoc?.email || '').toLowerCase();
+      if (target.uid === actor.uid || targetEmail === OWNER_EMAIL) {
+        throw new CommandValidationError('Safety guard: Owner rank cannot be removed.');
+      }
+      const isCurrentlyAdmin =
+        target.adminIds.has(target.uid) || String(target.userDoc?.role || '').toLowerCase() === 'admin';
+      if (!isCurrentlyAdmin) {
+        throw new CommandValidationError(`${target.label} is already a regular member.`);
+      }
+      await deleteDoc(doc(firestore, 'admins', target.uid));
+      const auditId = makeId('audit');
+      const batch = writeBatch(firestore);
+      batch.update(doc(firestore, 'users', target.uid), {
+        role: 'member',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(firestore, 'adminAuditLogs', auditId), {
+        id: auditId,
+        adminId: actor.uid,
+        adminEmail: (actorEmail || 'owner').slice(0, 256),
+        command: trimmed.slice(0, 240),
+        targetUserId: target.uid,
+        targetLabel: target.label.slice(0, 160),
+        amount: 0,
+        beforeBalance: 1,
+        afterBalance: 0,
+        reason: `Removed Admin rank from ${target.label} via /rankdown`,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return {
+        ok: true,
+        action: 'rankdown',
+        targetUid: target.uid,
+        targetLabel: target.label,
+        auditId,
+        refreshScopes: ['users', 'audit'],
+        message: `Removed Admin rank from ${target.label} (now member).`,
+      };
+    }
+
+    // 11, 12, 13. /givem, /takem, /mint
+    if (cmd === 'givem' || cmd === 'give' || cmd === 'takem' || cmd === 'take' || cmd === 'mint') {
+      const isMint = cmd === 'mint';
+      if (isMint && args.length !== 1) throw new CommandValidationError('Usage: /mint <amount>');
+      if (!isMint && args.length !== 2) throw new CommandValidationError(`Usage: /${cmd} #user #amount (or #me)`);
+      const amount = parseWholeInt(isMint ? args[0] : args[1], 1, 100000, 'SkillCoins amount');
+      const target = await resolveUserTarget(isMint ? 'me' : args[0]);
+      const targetEmail = String(target.userDoc?.email || '').toLowerCase();
+      const isGive = isMint || cmd === 'givem' || cmd === 'give';
+      if (!isGive && !isOwnerActor && targetEmail === OWNER_EMAIL) {
+        throw new CommandValidationError('Safety guard: cannot deduct SkillCoins from the Owner account.');
+      }
+      const delta = isGive ? amount : -amount;
+      const mut = await adjustCoins(
+        target.uid,
+        target.label,
+        delta,
+        `${isGive ? 'Granted' : 'Removed'} ${amount} SkillCoins via Admin Console`
+      );
+      return {
+        ok: true,
+        action: isGive ? 'givem' : 'takem',
+        targetUid: target.uid,
+        targetLabel: target.label,
+        amount,
+        beforeBalance: mut.beforeBalance,
+        afterBalance: mut.afterBalance,
+        auditId: mut.auditId,
+        refreshScopes: ['users', 'audit', 'wallet'],
+        message: `${isGive ? 'Granted' : 'Removed'} ${amount} SkillCoin(s) ${isGive ? 'to' : 'from'} ${target.label}. Balance: ${mut.beforeBalance} -> ${mut.afterBalance}.`,
+      };
+    }
+
+    // 14 & 15. /setcoins & /resetwallet
+    if (cmd === 'setcoins' || cmd === 'resetwallet') {
+      if (cmd === 'setcoins' && args.length !== 2) throw new CommandValidationError('Usage: /setcoins <target> <amount>');
+      if (cmd === 'resetwallet' && args.length !== 1) throw new CommandValidationError('Usage: /resetwallet <target>');
+      const target = await resolveUserTarget(args[0]);
+      const targetEmail = String(target.userDoc?.email || '').toLowerCase();
+      if (!isOwnerActor && targetEmail === OWNER_EMAIL) {
+        throw new CommandValidationError('Safety guard: Owner wallet balance cannot be modified.');
+      }
+      const desired = cmd === 'resetwallet' ? 0 : parseWholeInt(args[1], 0, 100000, 'target balance');
+      const before = Number(target.walletDoc?.balance ?? 0);
+      const delta = desired - before;
+      if (Math.abs(delta) > 100000) {
+        throw new CommandValidationError('Single balance adjustment cannot exceed 100,000 SkillCoins.');
+      }
+      const mut = await adjustCoins(target.uid, target.label, delta, `Admin set wallet balance: ${before} -> ${desired}`);
+      return {
+        ok: true,
+        action: cmd,
+        targetUid: target.uid,
+        targetLabel: target.label,
+        amount: Math.abs(delta),
+        beforeBalance: mut.beforeBalance,
+        afterBalance: mut.afterBalance,
+        auditId: mut.auditId,
+        refreshScopes: ['users', 'audit', 'wallet'],
+        message: `Set ${target.label} wallet balance to ${mut.afterBalance} SC (was ${mut.beforeBalance} SC).`,
+      };
+    }
+
+    // 16. /giveall <amount>
+    if (cmd === 'giveall') {
+      if (args.length !== 1) throw new CommandValidationError('Usage: /giveall <amount>');
+      const amount = parseWholeInt(args[0], 1, 1000, 'broadcast amount');
+      const { usersList } = await loadDirectory();
+      const activeUsers = usersList.filter((u) => String(u.status || 'active') === 'active').slice(0, 100);
+      let updatedCount = 0;
+      for (const u of activeUsers) {
+        const uid = String(u.uid || u._id);
+        const label = String(u.email || u.displayName || uid);
+        await adjustCoins(uid, label, amount, `Global admin grant (+${amount} SC) via /giveall`);
+        updatedCount += 1;
+      }
+      return {
+        ok: true,
+        action: 'giveall',
+        refreshScopes: ['users', 'audit', 'wallet'],
+        message: `Granted +${amount} SkillCoin(s) to ${updatedCount} active member(s).`,
+      };
+    }
+
+    // 17. /tx <target> [limit]
+    if (cmd === 'tx') {
+      if (args.length < 1 || args.length > 2) throw new CommandValidationError('Usage: /tx <target> [limit]');
+      const target = await resolveUserTarget(args[0]);
+      const maxRows = args[1] ? parseWholeInt(args[1], 1, 50, 'limit') : 15;
+      const txSnap = await getDocs(
+        query(collection(firestore, 'coinTransactions'), where('userId', '==', target.uid), orderBy('createdAt', 'desc'), limit(maxRows))
+      );
+      const txs = txSnap.docs.map((d) => d.data() as CoinTransaction);
+      return {
+        ok: true,
+        action: 'tx',
+        count: txs.length,
+        message: `Loaded ${txs.length} transaction(s) for ${target.label}.`,
+        table: {
+          headers: ['Type', 'Delta', 'After', 'Reason'],
+          rows: txs.map((t) => [t.type, `${t.amount > 0 ? '+' : ''}${t.amount} SC`, `${t.balanceAfter} SC`, t.reason]),
+        },
+      };
+    }
+
+    // 18, 19, 20. /streak, /setstreak, /resetstreak
+    if (cmd === 'streak' || cmd === 'setstreak' || cmd === 'resetstreak') {
+      const target = await resolveUserTarget(args[0]);
+      const streakRef = doc(firestore, 'streaks', target.uid);
+      const snap = await getDoc(streakRef);
+      const existing = snap.exists()
+        ? (snap.data() as StreakRecord)
+        : { userId: target.uid, currentStreak: 0, longestStreak: 0, lastClaimDate: '', claimHistory: [], updatedAt: null };
+
+      if (cmd === 'streak') {
+        return {
+          ok: true,
+          action: 'streak',
+          message: `Streak stats for ${target.label}:`,
+          lines: [
+            `Current Streak: ${existing.currentStreak} day(s)`,
+            `Longest Streak: ${existing.longestStreak} day(s)`,
+            `Last UTC Claim Date: ${existing.lastClaimDate || 'None yet'}`,
+            `Recorded Days: ${(existing.claimHistory || []).slice(0, 7).join(', ') || 'None'}`,
+          ],
+        };
+      }
+
+      if (!snap.exists()) {
+        throw new CommandValidationError(
+          `No streak document exists yet for ${target.label}. Have them sign in once to initialize their streak record.`
+        );
+      }
+      const nextDays = cmd === 'resetstreak' ? 0 : parseWholeInt(args[1], 0, 3650, 'streak days');
+      const longest = cmd === 'resetstreak' ? existing.longestStreak : Math.max(existing.longestStreak || 0, nextDays);
+      await updateDoc(streakRef, {
+        currentStreak: nextDays,
+        longestStreak: longest,
+        ...(cmd === 'resetstreak' ? { lastClaimDate: '' } : {}),
+        updatedAt: serverTimestamp(),
+      });
+      const auditId = await writeAuditLog({
+        targetUserId: target.uid,
+        targetLabel: target.label,
+        amount: nextDays,
+        beforeBalance: existing.currentStreak,
+        afterBalance: nextDays,
+        reason: `Admin set streak to ${nextDays} day(s)`,
+      });
+      return {
+        ok: true,
+        action: cmd,
+        auditId,
+        refreshScopes: ['audit'],
+        message: `Updated streak for ${target.label}: ${existing.currentStreak} -> ${nextDays} day(s).`,
+      };
+    }
+
+    // 21..26. Courses commands
+    if (cmd === 'courses') {
+      const all = await adminListAllCourses();
+      const filter = args.join(' ').trim().toLowerCase();
+      const filtered = all.filter(
+        (c) =>
+          !filter ||
+          c.status.toLowerCase() === filter ||
+          c.title.toLowerCase().includes(filter) ||
+          c.creatorName.toLowerCase().includes(filter) ||
+          c.id.toLowerCase().includes(filter)
+      );
+      return {
+        ok: true,
+        action: 'courses',
+        count: filtered.length,
+        message: `Found ${filtered.length} course(s).`,
+        table: {
+          headers: ['ID', 'Title', 'Creator', 'Status', 'Price', 'Views/Enr'],
+          rows: filtered.map((c) => [
+            c.id,
+            c.title.slice(0, 36),
+            c.creatorName,
+            c.status,
+            c.price === 0 ? 'Free' : `${c.price} SC`,
+            `${c.uniqueViewsCount}/${c.enrollmentsCount}`,
+          ]),
+        },
+      };
+    }
+
+    if (cmd === 'approvecourse' || cmd === 'rejectcourse' || cmd === 'denycourse' || cmd === 'suspendcourse') {
+      if (args.length !== 1) throw new CommandValidationError(`Usage: /${cmd} <courseId>`);
+      const courseId = cleanToken(args[0]);
+      const nextStatus: CourseStatus =
+        cmd === 'approvecourse' ? 'approved' : cmd === 'suspendcourse' ? 'suspended' : 'rejected';
+      const approverLabel = actor.email && actor.email.toLowerCase() === OWNER_EMAIL
+        ? `Owner (${OWNER_EMAIL})`
+        : `Admin (${actor.email || actor.uid})`;
+      await adminSetCourseStatus(courseId, nextStatus, approverLabel);
+      const auditId = await writeAuditLog({
+        targetLabel: `course:${courseId}`,
+        reason: `Course status updated to ${nextStatus}`,
+      });
+      return {
+        ok: true,
+        action: cmd,
+        auditId,
+        refreshScopes: ['courses', 'audit'],
+        message: `Course "${courseId}" marked as ${nextStatus}.`,
+      };
+    }
+
+    if (cmd === 'approvechange' || cmd === 'rejectchange') {
+      if (args.length < 1) throw new CommandValidationError(`Usage: /${cmd} <courseId>`);
+      const courseId = cleanToken(args[0]);
+      const note = args.slice(1).join(' ').trim();
+      const decision = cmd === 'approvechange' ? 'approved' : 'rejected';
+      const approverLabel = actor.email && actor.email.toLowerCase() === OWNER_EMAIL
+        ? `Owner (${OWNER_EMAIL})`
+        : `Admin (${actor.email || actor.uid})`;
+      await adminReviewCourseChangeRequest(courseId, decision, note, approverLabel);
+      const auditId = await writeAuditLog({
+        targetLabel: `course:${courseId}`,
+        reason: `Course change request ${decision}${note ? `: ${note}` : ''}`,
+      });
+      return {
+        ok: true,
+        action: cmd,
+        auditId,
+        refreshScopes: ['courses', 'audit'],
+        message:
+          decision === 'approved'
+            ? `Approved and applied staged changes for course "${courseId}".`
+            : `Declined staged changes for course "${courseId}". Live version stayed unchanged.`,
+      };
+    }
+
+    if (cmd === 'setcourseprice') {
+      if (args.length !== 2) throw new CommandValidationError('Usage: /setcourseprice <courseId> <0..50>');
+      const courseId = cleanToken(args[0]);
+      const price = parseWholeInt(args[1], 0, 50, 'course price');
+      await updateDoc(doc(firestore, 'courses', courseId), { price, updatedAt: serverTimestamp() });
+      const auditId = await writeAuditLog({
+        targetLabel: `course:${courseId}`,
+        amount: price,
+        reason: `Course price set to ${price} SC`,
+      });
+      return {
+        ok: true,
+        action: 'setcourseprice',
+        auditId,
+        refreshScopes: ['courses', 'audit'],
+        message: `Updated price for course "${courseId}" to ${price === 0 ? 'Free' : `${price} SC`}.`,
+      };
+    }
+
+    if (cmd === 'deletecourse') {
+      if (args.length !== 1) throw new CommandValidationError('Usage: /deletecourse <courseId>');
+      const courseId = cleanToken(args[0]);
+      await deleteDoc(doc(firestore, 'courses', courseId));
+      const auditId = await writeAuditLog({
+        targetLabel: `course:${courseId}`,
+        reason: `Permanently deleted course ${courseId}`,
+      });
+      return {
+        ok: true,
+        action: 'deletecourse',
+        auditId,
+        refreshScopes: ['courses', 'audit'],
+        message: `Deleted course "${courseId}".`,
+      };
+    }
+
+    if (cmd === 'deletelesson') {
+      if (args.length !== 2) throw new CommandValidationError('Usage: /deletelesson <courseId> <lessonId>');
+      const courseId = cleanToken(args[0]);
+      const lessonId = cleanToken(args[1]);
+      await deleteDoc(doc(firestore, 'courses', courseId, 'lessons', lessonId));
+      await deleteDoc(doc(firestore, 'courseChangeRequests', courseId, 'lessons', lessonId)).catch(() => {});
+      const auditId = await writeAuditLog({
+        targetLabel: `lesson:${courseId}/${lessonId}`,
+        reason: `Permanently deleted lesson ${lessonId} from course ${courseId}`,
+      });
+      return {
+        ok: true,
+        action: 'deletelesson',
+        auditId,
+        refreshScopes: ['courses', 'audit'],
+        message: `Permanently deleted lesson "${lessonId}" from course "${courseId}".`,
+      };
+    }
+
+    // 27..30. Skills commands
+    if (cmd === 'skills') {
+      const all = await adminListAllSkills();
+      const filter = args.join(' ').trim().toLowerCase();
+      const filtered = all.filter(
+        (s) =>
+          !filter ||
+          s.status.toLowerCase() === filter ||
+          s.title.toLowerCase().includes(filter) ||
+          s.ownerName.toLowerCase().includes(filter) ||
+          s.id.toLowerCase().includes(filter)
+      );
+      return {
+        ok: true,
+        action: 'skills',
+        count: filtered.length,
+        message: `Found ${filtered.length} skill listing(s).`,
+        table: {
+          headers: ['ID', 'Title', 'Owner', 'Category', 'Status'],
+          rows: filtered.map((s) => [s.id, s.title.slice(0, 34), s.ownerName, s.category, s.status]),
+        },
+      };
+    }
+
+    if (cmd === 'approveskill' || cmd === 'rejectskill') {
+      if (args.length !== 1) throw new CommandValidationError(`Usage: /${cmd} <skillId>`);
+      const skillId = cleanToken(args[0]);
+      const nextStatus: ModerationStatus = cmd === 'approveskill' ? 'approved' : 'rejected';
+      await updateDoc(doc(firestore, 'skills', skillId), { status: nextStatus, updatedAt: serverTimestamp() });
+      const auditId = await writeAuditLog({
+        targetLabel: `skill:${skillId}`,
+        reason: `Skill listing status set to ${nextStatus}`,
+      });
+      return {
+        ok: true,
+        action: cmd,
+        auditId,
+        refreshScopes: ['skills', 'audit'],
+        message: `Skill listing "${skillId}" is now ${nextStatus}.`,
+      };
+    }
+
+    if (cmd === 'deleteskill') {
+      if (args.length !== 1) throw new CommandValidationError('Usage: /deleteskill <skillId>');
+      const skillId = cleanToken(args[0]);
+      await deleteDoc(doc(firestore, 'skills', skillId));
+      const auditId = await writeAuditLog({
+        targetLabel: `skill:${skillId}`,
+        reason: `Deleted skill listing ${skillId}`,
+      });
+      return {
+        ok: true,
+        action: 'deleteskill',
+        auditId,
+        refreshScopes: ['skills', 'audit'],
+        message: `Deleted skill listing "${skillId}".`,
+      };
+    }
+
+    // 31. /swaps
+    if (cmd === 'swaps') {
+      const snap = await getDocs(query(collection(firestore, 'swapRequests'), limit(100)));
+      const swaps = snap.docs.map((d) => d.data() as SwapRequest);
+      const filter = cleanToken(args[0]).toLowerCase();
+      const filtered = swaps.filter((sw) => !filter || sw.status.toLowerCase() === filter);
+      return {
+        ok: true,
+        action: 'swaps',
+        count: filtered.length,
+        message: `Listed ${filtered.length} skill swap(s).`,
+        table: {
+          headers: ['ID', 'From', 'To', 'Exchange', 'Status'],
+          rows: filtered.map((sw) => [
+            sw.id,
+            sw.fromUserName,
+            sw.toUserName,
+            `${sw.offeredSkill} <-> ${sw.requestedSkill}`.slice(0, 36),
+            sw.status,
+          ]),
+        },
+      };
+    }
+
+    // 32 & 33. /reports & /resolvereport
+    if (cmd === 'reports') {
+      const all = await adminListReports();
+      const filter = cleanToken(args[0]).toLowerCase();
+      const filtered = all.filter((r) => !filter || r.status.toLowerCase() === filter);
+      return {
+        ok: true,
+        action: 'reports',
+        count: filtered.length,
+        message: `Listed ${filtered.length} moderation report(s).`,
+        table: {
+          headers: ['ID', 'Type', 'Target', 'Status', 'Reason'],
+          rows: filtered.map((r) => [r.id, r.targetType, r.targetId, r.status, r.reason.slice(0, 36)]),
+        },
+      };
+    }
+
+    if (cmd === 'resolvereport') {
+      if (args.length < 1 || args.length > 2) throw new CommandValidationError('Usage: /resolvereport <reportId> [resolved|dismissed]');
+      const reportId = cleanToken(args[0]);
+      const nextStatus = (args[1] || 'resolved').toLowerCase() === 'dismissed' ? 'dismissed' : 'resolved';
+      await updateDoc(doc(firestore, 'reports', reportId), { status: nextStatus, updatedAt: serverTimestamp() });
+      const auditId = await writeAuditLog({
+        targetLabel: `report:${reportId}`,
+        reason: `Report marked as ${nextStatus}`,
+      });
+      return {
+        ok: true,
+        action: 'resolvereport',
+        auditId,
+        refreshScopes: ['reports', 'audit'],
+        message: `Report "${reportId}" marked as ${nextStatus}.`,
+      };
+    }
+
+    // 34, 35, 36. /categories, /addcategory, /delcategory
+    if (cmd === 'categories') {
+      const snap = await getDocs(query(collection(firestore, 'skillCategories'), limit(100)));
+      const list = snap.docs.map((d) => d.data() as SkillCategory).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      return {
+        ok: true,
+        action: 'categories',
+        count: list.length,
+        message: `Found ${list.length} stored category record(s).`,
+        table: {
+          headers: ['ID', 'Name', 'Slug', 'Order'],
+          rows: list.map((c) => [c.id, c.name, c.slug, String(c.sortOrder)]),
+        },
+      };
+    }
+
+    if (cmd === 'addcategory') {
+      const name = clampStr(args.join(' '), 60);
+      if (name.length < 2) throw new CommandValidationError('Usage: /addcategory <name> (at least 2 chars)');
+      const id = makeId('cat');
+      const slug =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 60) || 'category';
+      await setDoc(doc(firestore, 'skillCategories', id), {
+        id,
+        name,
+        slug,
+        description: `Community courses and skills in ${name}`.slice(0, 240),
+        sortOrder: 50,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const auditId = await writeAuditLog({
+        targetLabel: `category:${id}`,
+        reason: `Created category "${name}"`,
+      });
+      return {
+        ok: true,
+        action: 'addcategory',
+        auditId,
+        refreshScopes: ['categories', 'audit'],
+        message: `Created category "${name}" (ID: ${id}).`,
+      };
+    }
+
+    if (cmd === 'delcategory') {
+      if (args.length < 1) throw new CommandValidationError('Usage: /delcategory <idOrName>');
+      const needle = args.join(' ').trim().toLowerCase();
+      const snap = await getDocs(query(collection(firestore, 'skillCategories'), limit(100)));
+      const found = snap.docs.find((d) => {
+        const data = d.data() as SkillCategory;
+        return d.id.toLowerCase() === needle || data.name.toLowerCase() === needle || data.slug.toLowerCase() === needle;
+      });
+      if (!found) throw new CommandValidationError(`Category "${args.join(' ')}" was not found in Firestore.`);
+      await deleteDoc(doc(firestore, 'skillCategories', found.id));
+      const auditId = await writeAuditLog({
+        targetLabel: `category:${found.id}`,
+        reason: `Deleted category ${(found.data() as SkillCategory).name}`,
+      });
+      return {
+        ok: true,
+        action: 'delcategory',
+        auditId,
+        refreshScopes: ['categories', 'audit'],
+        message: `Deleted category "${(found.data() as SkillCategory).name}" (${found.id}).`,
+      };
+    }
+
+    // 37. /notify <target|all> <message>
+    if (cmd === 'notify') {
+      if (args.length < 2) throw new CommandValidationError('Usage: /notify <target|all> <message>');
+      const rawTarget = cleanToken(args[0]);
+      const fullBody = args.slice(1).join(' ').trim();
+      const [maybeTitle, maybeBody] = fullBody.includes('|')
+        ? fullBody.split('|', 2).map((s) => s.trim())
+        : ['SkillSwap Studio Notice', fullBody];
+      const title = clampStr(maybeTitle || 'SkillSwap Notice', 120);
+      const body = clampStr(maybeBody || fullBody, 320);
+      if (!body) throw new CommandValidationError('Notification message body cannot be empty.');
+
+      if (rawTarget.toLowerCase() === 'all') {
+        const { usersList } = await loadDirectory();
+        const activeUsers = usersList.filter((u) => String(u.status || 'active') === 'active').slice(0, 100);
+        const batch = writeBatch(firestore);
+        for (const u of activeUsers) {
+          const uid = String(u.uid || u._id);
+          const nid = makeId('notif');
+          batch.set(doc(firestore, 'notifications', nid), {
+            id: nid,
+            userId: uid,
+            type: 'system',
+            title,
+            body,
+            read: false,
+            relatedId: 'admin_broadcast',
+            createdAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+        const auditId = await writeAuditLog({
+          targetLabel: `broadcast:${activeUsers.length}_users`,
+          reason: `Broadcast notification: ${title}`,
+        });
+        return {
+          ok: true,
+          action: 'notify',
+          auditId,
+          refreshScopes: ['audit'],
+          message: `Broadcast system notification to ${activeUsers.length} active user(s).`,
+        };
+      }
+
+      const target = await resolveUserTarget(rawTarget);
+      const nid = makeId('notif');
+      await setDoc(doc(firestore, 'notifications', nid), {
+        id: nid,
+        userId: target.uid,
+        type: 'system',
+        title,
+        body,
+        read: false,
+        relatedId: 'admin_direct',
+        createdAt: serverTimestamp(),
+      });
+      const auditId = await writeAuditLog({
+        targetUserId: target.uid,
+        targetLabel: target.label,
+        reason: `Sent notification: ${title}`,
+      });
+      return {
+        ok: true,
+        action: 'notify',
+        auditId,
+        refreshScopes: ['audit'],
+        message: `Sent notification to ${target.label}.`,
+      };
+    }
+
+    // 37b. /broadcast <header|1|popup|2|both|off|status> [message]
+    if (cmd === 'broadcast') {
+      if (args.length < 1) {
+        throw new CommandValidationError(
+          'Usage: /broadcast <header|1|popup|2|both|off|status> [Title | Message]'
+        );
+      }
+      const modeArg = cleanToken(args[0]).toLowerCase();
+
+      if (modeArg === 'status') {
+        const [hSnap, pSnap] = await Promise.all([
+          getDoc(doc(firestore, 'broadcasts', 'header')),
+          getDoc(doc(firestore, 'broadcasts', 'popup')),
+        ]);
+        const h = hSnap.exists() ? (hSnap.data() as PlatformBroadcast) : null;
+        const p = pSnap.exists() ? (pSnap.data() as PlatformBroadcast) : null;
+        return {
+          ok: true,
+          action: 'broadcast',
+          message: 'Current Broadcast Settings:',
+          lines: [
+            `1. Header (top box): ${h?.active ? `ACTIVE (#${h.revision}) — ${h.title ? `${h.title}: ` : ''}${h.message}` : 'OFF'}`,
+            `2. Popup (after credits): ${p?.active ? `ACTIVE (#${p.revision}) — ${p.title ? `${p.title}: ` : ''}${p.message}` : 'OFF'}`,
+          ],
+        };
+      }
+
+      const writeBroadcastSlot = async (
+        slot: BroadcastMode,
+        active: boolean,
+        titleVal: string,
+        messageVal: string
+      ) => {
+        const ref = doc(firestore, 'broadcasts', slot);
+        const snap = await getDoc(ref);
+        const prevRev = snap.exists() ? Number((snap.data() as PlatformBroadcast).revision ?? 0) : 0;
+        await setDoc(ref, {
+          id: slot,
+          mode: slot,
+          active,
+          title: clampStr(titleVal, 120),
+          message: clampStr(messageVal, 2000),
+          format: 'text',
+          smlSource: '',
+          audience: 'all',
+          pinned: false,
+          expiresAt: '',
+          authorId: actor.uid,
+          revision: prevRev + 1,
+          updatedAt: serverTimestamp(),
+        });
+      };
+
+      if (modeArg === 'off' || modeArg === 'clear' || modeArg === 'disable' || modeArg === 'stop') {
+        const which = cleanToken(args[1] || 'all').toLowerCase();
+        const targets: BroadcastMode[] =
+          which === 'header' || which === '1'
+            ? ['header']
+            : which === 'popup' || which === '2'
+            ? ['popup']
+            : ['header', 'popup'];
+        for (const slot of targets) {
+          await writeBroadcastSlot(slot, false, '', '');
+        }
+        const auditId = await writeAuditLog({
+          targetLabel: `broadcast:${targets.join('+')}`,
+          reason: `Disabled ${targets.join(' & ')} broadcast(s)`,
+        });
+        return {
+          ok: true,
+          action: 'broadcast',
+          auditId,
+          refreshScopes: ['audit'],
+          message: `Cleared ${targets.join(' and ')} broadcast(s).`,
+        };
+      }
+
+      const resolveModes = (m: string): BroadcastMode[] | null => {
+        if (m === 'header' || m === '1' || m === 'top' || m === 'box' || m === 'h') return ['header'];
+        if (m === 'popup' || m === '2' || m === 'modal' || m === 'credits' || m === 'p') return ['popup'];
+        if (m === 'both' || m === 'all') return ['header', 'popup'];
+        return null;
+      };
+
+      const targetModes = resolveModes(modeArg);
+      if (!targetModes) {
+        throw new CommandValidationError(
+          'First argument must be header (1), popup (2), both, status, or off.'
+        );
+      }
+
+      const rawText = args.slice(1).join(' ').trim();
+      if (!rawText) {
+        throw new CommandValidationError(
+          `Usage: /broadcast ${modeArg} <message> (or Title | Message)`
+        );
+      }
+
+      const [parsedTitle, parsedMsg] = rawText.includes('|')
+        ? rawText.split('|', 2).map((s) => s.trim())
+        : ['', rawText];
+      const finalMsg = clampStr(parsedMsg || rawText, 600);
+      const finalTitle = clampStr(
+        parsedTitle || (targetModes.includes('popup') ? 'SkillSwap Announcement' : 'Notice'),
+        120
+      );
+
+      for (const slot of targetModes) {
+        await writeBroadcastSlot(slot, true, finalTitle, finalMsg);
+      }
+
+      const auditId = await writeAuditLog({
+        targetLabel: `broadcast:${targetModes.join('+')}`,
+        reason: `Published ${targetModes.join(' & ')} broadcast: ${finalMsg.slice(0, 120)}`,
+      });
+      return {
+        ok: true,
+        action: 'broadcast',
+        auditId,
+        refreshScopes: ['audit'],
+        message: `Published broadcast to ${targetModes.map((m) => (m === 'header' ? '1. Header (top box)' : '2. Popup (after credits)')).join(' & ')}.`,
+      };
+    }
+
+    // 38. /audit [limit]
+    if (cmd === 'audit') {
+      const maxRows = args[0] ? parseWholeInt(args[0], 1, 100, 'limit') : 15;
+      const logs = (await adminListAuditLogs()).slice(0, maxRows);
+      return {
+        ok: true,
+        action: 'audit',
+        count: logs.length,
+        message: `Loaded ${logs.length} recent audit log entry(ies).`,
+        table: {
+          headers: ['Command', 'Target', 'Delta', 'Reason'],
+          rows: logs.map((l) => [l.command, l.targetLabel, `${l.beforeBalance} -> ${l.afterBalance}`, l.reason.slice(0, 38)]),
+        },
+      };
+    }
+
+    // 39. /stats
+    if (cmd === 'stats') {
+      const [{ usersList, walletByUid }, allCourses, allSkills, allReports, swapsSnap] = await Promise.all([
+        loadDirectory(),
+        adminListAllCourses(),
+        adminListAllSkills(),
+        adminListReports(),
+        getDocs(query(collection(firestore, 'swapRequests'), limit(200))),
+      ]);
+      const activeCount = usersList.filter((u) => String(u.status || 'active') === 'active').length;
+      const suspendedCount = usersList.length - activeCount;
+      let totalSupply = 0;
+      for (const w of walletByUid.values()) totalSupply += Number(w.balance ?? 0);
+      const approvedCourses = allCourses.filter((c) => c.status === 'approved').length;
+      const pendingCourses = allCourses.filter((c) => c.status === 'pending').length;
+      const openReports = allReports.filter((r) => r.status === 'open').length;
+
+      return {
+        ok: true,
+        action: 'stats',
+        message: 'SkillSwap Platform Snapshot:',
+        lines: [
+          `Users: ${usersList.length} total (${activeCount} active, ${suspendedCount} suspended)`,
+          `SkillCoins in Circulation: ${totalSupply} SC across ${walletByUid.size} wallet(s)`,
+          `Courses: ${allCourses.length} total (${approvedCourses} approved, ${pendingCourses} pending)`,
+          `Skill Listings: ${allSkills.length} total`,
+          `Skill Swaps: ${swapsSnap.size} tracked`,
+          `Safety Reports: ${openReports} open (${allReports.length} total)`,
+        ],
+      };
+    }
+
+    throw new CommandValidationError(
+      `Unknown command "${tokens[0]}". Run /help to see all ${ADMIN_COMMAND_REFERENCE.length} commands.`
+    );
+  } catch (error) {
+    if (error instanceof CommandValidationError) {
+      throw error;
+    }
+    if (
+      error instanceof Error &&
+      (error.message.includes('not found') ||
+        error.message.includes('matched multiple') ||
+        error.message.includes('Insufficient balance') ||
+        error.message.includes('Usage:') ||
+        error.message.includes('Invalid ') ||
+        error.message.includes('Unknown command'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, 'admin/command');
+  }
+}
