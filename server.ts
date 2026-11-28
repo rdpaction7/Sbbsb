@@ -2939,6 +2939,7 @@ async function startServer() {
 
   app.get('/robots.txt', serveStaticSeoFile('robots.txt', 'text/plain; charset=utf-8'));
   app.get('/sitemap.xml', serveStaticSeoFile('sitemap.xml', 'application/xml; charset=utf-8'));
+  app.get('/favicon.png', serveStaticSeoFile('favicon.png', 'image/png'));
 
   const escapeHtmlAttr = (val: string) =>
     val

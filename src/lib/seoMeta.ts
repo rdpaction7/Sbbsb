@@ -4,7 +4,7 @@ import { getPageFromPathname, getPathnameForPage } from './appRoutes.ts';
 export const SITE_ORIGIN = 'https://skillswap.is-a.dev';
 export const SITE_NAME = 'SkillSwap';
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/assets/og-skillswap.jpg`;
-export const LOGO_URL = `${SITE_ORIGIN}/assets/aistudio/IMG_20261119_191512_b466a815.jpg`;
+export const LOGO_URL = `${SITE_ORIGIN}/favicon.png`;
 
 export interface PageSeoMeta {
   page: AppPage;
@@ -237,8 +237,8 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
     logo: {
       '@type': 'ImageObject',
       url: LOGO_URL,
-      width: 676,
-      height: 663,
+      width: 512,
+      height: 512,
     },
     description:
       'SkillSwap is a peer-to-peer skill exchange community and course marketplace where members swap expertise for free or publish courses for SkillCoins.',
@@ -248,7 +248,7 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
     '@type': 'WebSite',
     '@id': `${SITE_ORIGIN}/#website`,
     name: SITE_NAME,
-    alternateName: 'SkillSwap Community',
+    alternateName: ['SkillSwapPage', 'Skill Swap'],
     url: `${SITE_ORIGIN}/`,
     inLanguage: 'en',
     publisher: {
