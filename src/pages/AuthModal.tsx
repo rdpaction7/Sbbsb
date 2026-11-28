@@ -92,6 +92,9 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           <img
             src="/assets/aistudio/IMG_20261119_191512_b466a815.jpg"
             alt="SkillSwap Logo"
+            width={44}
+            height={44}
+            decoding="async"
             className="h-11 w-11 shrink-0 rounded-full border border-[#E2D8C8] object-cover shadow-xs"
           />
           <div>

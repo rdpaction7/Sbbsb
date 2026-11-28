@@ -21,6 +21,7 @@ import {
   getPageFromPathname,
   getPathnameForPage,
 } from '@/src/lib/appRoutes';
+import { applyPageSeo } from '@/src/lib/seo';
 import { TopNav, type AppPage } from '@/src/components/layout/TopNav';
 import { MobileNav } from '@/src/components/layout/MobileNav';
 import { Footer } from '@/src/components/layout/Footer';
@@ -174,6 +175,10 @@ function SkillSwapShell() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  useEffect(() => {
+    applyPageSeo(activePage);
+  }, [activePage]);
 
   useEffect(() => {
     listApprovedCourses(user?.uid)
@@ -471,6 +476,12 @@ export default function App() {
     !Capacitor.isNativePlatform() &&
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('nativeGoogleAuth') === '1';
+
+  useEffect(() => {
+    if (isNativeGoogleBridge) {
+      applyPageSeo('landing', { forceNoIndex: true });
+    }
+  }, [isNativeGoogleBridge]);
 
   if (isNativeGoogleBridge) {
     return (

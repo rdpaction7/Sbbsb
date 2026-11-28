@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Allow: /discover
+Allow: /courses
+Allow: /privacy
+Allow: /terms
+Allow: /assets/
+Disallow: /admin
+Disallow: /approvals
+Disallow: /profile
+Disallow: /messages
+Disallow: /swaps
+Disallow: /wallet
+Disallow: /api/
+
+Sitemap: https://skillswap.is-a.dev/sitemap.xml

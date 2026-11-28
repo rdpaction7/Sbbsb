@@ -50,35 +50,63 @@ export function TopNav({
     <header className="sticky top-0 z-40 border-b border-[#E2D8C8] bg-[#FAF7F2]/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
         {/* Zone 1: Single text element wordmark */}
-        <button
-          type="button"
-          onClick={() => onNavigate('landing')}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+              e.preventDefault();
+              onNavigate('landing');
+            }
+          }}
           className="group inline-flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-[#8C6239]"
         >
           <img
             src="/assets/aistudio/IMG_20261119_191512_b466a815.jpg"
             alt="SkillSwap Logo"
+            width={36}
+            height={36}
+            decoding="async"
             className="h-9 w-9 shrink-0 rounded-full border border-[#E2D8C8] object-cover shadow-xs"
           />
           <span className="font-serif-display text-xl font-semibold tracking-tight text-[#231B15]">
             SkillSwap
           </span>
-        </button>
+        </a>
 
         {/* Zone 2: Clean single-line text navigation links */}
         <nav aria-label="Primary navigation" className="hidden items-center gap-6 md:flex">
           {navItems.map((item) => {
             const active = activePage === item.id;
+            const isPublicRoute = item.id === 'discover' || item.id === 'courses';
+            const cls = `shrink-0 whitespace-nowrap border-b-2 py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#8C6239] ${
+              active
+                ? 'border-[#8C6239] text-[#231B15]'
+                : 'border-transparent text-[#5E5044] hover:text-[#231B15]'
+            }`;
+            if (isPublicRoute) {
+              return (
+                <a
+                  key={item.id}
+                  href={`/${item.id}`}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                      e.preventDefault();
+                      onNavigate(item.id);
+                    }
+                  }}
+                  className={cls}
+                >
+                  {item.label}
+                </a>
+              );
+            }
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`shrink-0 whitespace-nowrap border-b-2 py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#8C6239] ${
-                  active
-                    ? 'border-[#8C6239] text-[#231B15]'
-                    : 'border-transparent text-[#5E5044] hover:text-[#231B15]'
-                }`}
+                className={cls}
               >
                 {item.label}
               </button>

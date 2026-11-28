@@ -214,10 +214,10 @@ export function DiscoverPage({ onOpenAuth, onOpenConversation }: DiscoverPagePro
       <div className="flex flex-col justify-between gap-4 border-b border-[#E2D8C8] pb-6 md:flex-row md:items-end">
         <div>
           <h1 className="font-serif-display text-3xl font-semibold text-[#231B15]">
-            SkillSwapPage: Discover Skills &amp; Mentors
+            Discover Skills &amp; Mentors
           </h1>
           <p className="mt-1 text-sm text-[#5E5044]">
-            Welcome to SkillSwapPage! Propose free peer-to-peer skill swaps and connect directly—no SkillCoins required.
+            Propose free peer-to-peer skill swaps and connect directly—no SkillCoins required.
           </p>
         </div>
 
@@ -384,7 +384,11 @@ export function DiscoverPage({ onOpenAuth, onOpenConversation }: DiscoverPagePro
                 <div className="flex items-center gap-3.5">
                   <img
                     src={member.avatarUrl || GENERATED_IMAGES.designCraft}
-                    alt={member.displayName}
+                    alt={`${member.displayName} profile photo`}
+                    width={48}
+                    height={48}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="h-12 w-12 shrink-0 rounded-full border border-[#E2D8C8] object-cover"
                   />

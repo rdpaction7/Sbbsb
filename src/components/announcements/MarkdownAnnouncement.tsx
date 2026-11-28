@@ -52,6 +52,8 @@ function renderInlineTokens(
           </code>
         );
       case 'link': {
+        const btnClass =
+          'inline-flex items-center justify-center rounded-md bg-[#8C6239] px-2.5 py-0.5 text-[11px] font-medium text-[#FAF7F2] no-underline transition-colors hover:bg-[#75502C] mx-0.5 align-baseline';
         if (token.resolved.kind === 'route') {
           const targetPage = token.resolved.page;
           return (
@@ -62,7 +64,7 @@ function renderInlineTokens(
                 onNavigate?.(targetPage);
                 onActionComplete?.();
               }}
-              className="inline font-medium text-[#8C6239] underline decoration-[#8C6239]/50 underline-offset-2 transition-colors hover:text-[#231B15]"
+              className={btnClass}
             >
               {token.label}
             </button>
@@ -75,7 +77,7 @@ function renderInlineTokens(
               href={token.resolved.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-[#8C6239] underline decoration-[#8C6239]/50 underline-offset-2 transition-colors hover:text-[#231B15]"
+              className={btnClass}
             >
               {token.label}
             </a>

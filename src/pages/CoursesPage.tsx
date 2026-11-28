@@ -97,7 +97,10 @@ export function CoursesPage({
   const [loading, setLoading] = useState(true);
 
   const [tab, setTab] = useState<'marketplace' | 'enrolled' | 'manage'>('marketplace');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('q') || '';
+  });
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
   const [sortBy, setSortBy] = useState<'popular' | 'price-asc' | 'price-desc'>('popular');
@@ -441,7 +444,11 @@ export function CoursesPage({
                   >
                     <img
                       src={course.thumbnailUrl || GENERATED_IMAGES.designCraft}
-                      alt={course.title}
+                      alt={`${course.title} — ${course.category} course cover`}
+                      width={960}
+                      height={717}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
                     />
@@ -459,13 +466,15 @@ export function CoursesPage({
                           </>
                         )}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenCourse(course)}
-                        className="mt-1.5 text-left font-serif-display text-xl font-semibold leading-snug text-[#231B15] hover:text-[#8C6239]"
-                      >
-                        {course.title}
-                      </button>
+                      <h2 className="mt-1.5 font-serif-display text-xl font-semibold leading-snug text-[#231B15]">
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenCourse(course)}
+                          className="text-left hover:text-[#8C6239]"
+                        >
+                          {course.title}
+                        </button>
+                      </h2>
 
                       {/* Course ID & Approved By Badges */}
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">

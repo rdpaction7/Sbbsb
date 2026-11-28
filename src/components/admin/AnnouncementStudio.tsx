@@ -1,43 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Bold,
-  Bookmark,
-  CheckCircle2,
-  Code2,
-  Eye,
-  Heading3,
-  Italic,
-  Link2,
-  List,
-  Megaphone,
-  Pin,
-  Quote,
-  Save,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Bold, Italic, Link2, Megaphone, Pin, Plus, X } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useToast } from '@/src/components/ui/Toast';
-import { MarkdownAnnouncement } from '@/src/components/announcements/MarkdownAnnouncement';
 import {
+  ALLOWED_ANNOUNCEMENT_ROUTES,
   MARKDOWN_ANNOUNCEMENT_MAX_LENGTH,
-  MARKDOWN_ANNOUNCEMENT_TEMPLATES,
+  parseInlineMarkdown,
   resolveBroadcastMarkdown,
+  resolveMarkdownHref,
+  type MarkdownInlineToken,
 } from '@/src/lib/announcementMarkdown';
-import {
-  clearBroadcastSlot,
-  deleteAnnouncementDraft,
-  listAnnouncementDrafts,
-  publishRichBroadcast,
-  saveAnnouncementDraft,
-} from '@/src/services/firestoreService';
-import type {
-  AnnouncementDraft,
-  BroadcastAudience,
-  BroadcastFormat,
-  BroadcastMode,
-  PlatformBroadcast,
-} from '@/src/types';
+import { clearBroadcastSlot, publishRichBroadcast } from '@/src/services/firestoreService';
+import type { BroadcastAudience, BroadcastMode, PlatformBroadcast } from '@/src/types';
 
 interface AnnouncementStudioProps {
   broadcastSlots: {
@@ -49,6 +23,145 @@ interface AnnouncementStudioProps {
   onRefreshAudit?: () => void;
 }
 
+interface LinkButtonItem {
+  id: string;
+  label: string;
+  url: string;
+}
+
+const ROUTE_DESTINATIONS: Array<{ label: string; value: string }> = [
+  { label: 'Courses (/courses)', value: '/courses' },
+  { label: 'Discover Skills (/discover)', value: '/discover' },
+  { label: 'My Swaps (/swaps)', value: '/swaps' },
+  { label: 'Messages (/messages)', value: '/messages' },
+  { label: 'Wallet & Rewards (/wallet)', value: '/wallet' },
+  { label: 'Profile (/profile)', value: '/profile' },
+  { label: 'Home (/)', value: '/' },
+  { label: 'Custom https:// URL', value: '__custom__' },
+];
+
+function wrapInlineLines(text: string, marker: '**' | '*'): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      const start = line.indexOf(trimmed);
+      const leading = line.slice(0, start);
+      const trailing = line.slice(start + trimmed.length);
+      return `${leading}${marker}${trimmed}${marker}${trailing}`;
+    })
+    .join('\n');
+}
+
+function serializeChildren(parent: Node): string {
+  let out = '';
+  parent.childNodes.forEach((child) => {
+    const isBlock =
+      child.nodeType === Node.ELEMENT_NODE &&
+      ['DIV', 'P'].includes((child as HTMLElement).tagName.toUpperCase());
+    if (isBlock && out.length > 0 && !out.endsWith('\n')) {
+      out += '\n';
+    }
+    out += serializeNode(child);
+  });
+  return out;
+}
+
+function serializeNode(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent || '';
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return '';
+  }
+  const el = node as HTMLElement;
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'BR') return '\n';
+
+  if (tag === 'DIV' || tag === 'P') {
+    if (el.childNodes.length === 1 && el.firstChild?.nodeName.toUpperCase() === 'BR') {
+      return '\n';
+    }
+    const inner = serializeChildren(el);
+    return inner.endsWith('\n') ? inner : `${inner}\n`;
+  }
+
+  const inner = serializeChildren(el);
+  if (tag === 'STRONG' || tag === 'B') {
+    return wrapInlineLines(inner, '**');
+  }
+  if (tag === 'EM' || tag === 'I') {
+    return wrapInlineLines(inner, '*');
+  }
+  return inner;
+}
+
+function serializeEditor(root: HTMLElement | null): string {
+  if (!root) return '';
+  return serializeChildren(root)
+    .replace(/\u00a0/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function appendTokensToDom(container: Node, tokens: MarkdownInlineToken[]) {
+  for (const token of tokens) {
+    if (token.type === 'text') {
+      container.appendChild(document.createTextNode(token.text));
+    } else if (token.type === 'bold') {
+      const strong = document.createElement('strong');
+      appendTokensToDom(strong, token.children);
+      container.appendChild(strong);
+    } else if (token.type === 'italic') {
+      const em = document.createElement('em');
+      appendTokensToDom(em, token.children);
+      container.appendChild(em);
+    } else if (token.type === 'link') {
+      container.appendChild(document.createTextNode(token.label));
+    } else if (token.type === 'strike') {
+      appendTokensToDom(container, token.children);
+    } else if (token.type === 'code') {
+      container.appendChild(document.createTextNode(token.text));
+    }
+  }
+}
+
+function extractLinksAndPopulateEditor(root: HTMLElement | null, rawText: string): LinkButtonItem[] {
+  const extractedLinks: LinkButtonItem[] = [];
+  const cleanedLines = (rawText || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => {
+      return line.replace(/\[([^\]]+)\]\(((?:[^()\s]+|\([^)\s]*\))+)\)/g, (_full, label: string, url: string) => {
+        const resolved = resolveMarkdownHref(url);
+        if (resolved.kind !== 'blocked') {
+          extractedLinks.push({
+            id: `btn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            label: label.trim(),
+            url: resolved.href,
+          });
+          return '';
+        }
+        return label;
+      });
+    })
+    .map((l) => l.trimEnd())
+    .filter((l, idx, arr) => l.trim().length > 0 || (idx > 0 && idx < arr.length - 1));
+
+  if (root) {
+    const frag = document.createDocumentFragment();
+    cleanedLines.forEach((line, idx) => {
+      if (idx > 0) frag.appendChild(document.createElement('br'));
+      const cleanLine = line.replace(/^#{1,3}\s+/, '').replace(/^>\s?/, '').replace(/^[-*]\s+/, '');
+      appendTokensToDom(frag, parseInlineMarkdown(cleanLine));
+    });
+    root.replaceChildren(frag);
+  }
+
+  return extractedLinks;
+}
+
 export function AnnouncementStudio({
   broadcastSlots,
   onRunCommand,
@@ -57,100 +170,136 @@ export function AnnouncementStudio({
 }: AnnouncementStudioProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const markdownRef = useRef<HTMLTextAreaElement | null>(null);
-
-  const defaultTpl = MARKDOWN_ANNOUNCEMENT_TEMPLATES[0];
+  const editorRef = useRef<HTMLDivElement | null>(null);
 
   const [slot, setSlot] = useState<BroadcastMode | 'both'>('header');
-  const [format, setFormat] = useState<BroadcastFormat>('markdown');
-  const [title, setTitle] = useState(defaultTpl.title);
-  const [markdownText, setMarkdownText] = useState(defaultTpl.markdown);
-  const [plainMessage, setPlainMessage] = useState('');
-
+  const [title, setTitle] = useState('');
   const [audience, setAudience] = useState<BroadcastAudience>('all');
   const [pinned, setPinned] = useState(false);
   const [expiresAt, setExpiresAt] = useState('');
-  const [previewVariant, setPreviewVariant] = useState<'banner' | 'popup'>('banner');
   const [publishing, setPublishing] = useState(false);
 
-  const [drafts, setDrafts] = useState<AnnouncementDraft[]>([]);
-  const [activeDraftId, setActiveDraftId] = useState<string | undefined>(undefined);
-  const [savingDraft, setSavingDraft] = useState(false);
+  const [charCount, setCharCount] = useState(0);
+  const [isBoldActive, setIsBoldActive] = useState(false);
+  const [isItalicActive, setIsItalicActive] = useState(false);
+
+  const [linkButtons, setLinkButtons] = useState<LinkButtonItem[]>([]);
+  const [showLinkForm, setShowLinkForm] = useState(false);
+  const [linkLabel, setLinkLabel] = useState('');
+  const [linkTarget, setLinkTarget] = useState('/courses');
+  const [customLinkUrl, setCustomLinkUrl] = useState('');
+
+  const syncToolbarState = useCallback(() => {
+    try {
+      const sel = window.getSelection();
+      if (!sel || !editorRef.current || !editorRef.current.contains(sel.anchorNode)) {
+        setIsBoldActive(false);
+        setIsItalicActive(false);
+        return;
+      }
+      setIsBoldActive(document.queryCommandState('bold'));
+      setIsItalicActive(document.queryCommandState('italic'));
+    } catch {
+      // Ignore selection query errors
+    }
+  }, []);
 
   useEffect(() => {
-    if (!user?.emailVerified) return;
-    listAnnouncementDrafts()
-      .then(setDrafts)
-      .catch(() => {
-        // Admin drafts load silently if verified
-      });
-  }, [user?.uid, user?.emailVerified]);
+    document.addEventListener('selectionchange', syncToolbarState);
+    return () => document.removeEventListener('selectionchange', syncToolbarState);
+  }, [syncToolbarState]);
 
-  const handleApplyTemplate = (tplId: string) => {
-    const tpl = MARKDOWN_ANNOUNCEMENT_TEMPLATES.find((t) => t.id === tplId);
-    if (!tpl) return;
-    setFormat('markdown');
-    setTitle(tpl.title);
-    setMarkdownText(tpl.markdown);
-    if (tpl.slotHint !== 'both') {
-      setSlot(tpl.slotHint);
-      setPreviewVariant(tpl.slotHint === 'header' ? 'banner' : 'popup');
-    }
+  const updateCharCount = () => {
+    const textLen = (editorRef.current?.textContent || '').trim().length;
+    setCharCount(textLen);
+  };
+
+  const applyFormat = (cmd: 'bold' | 'italic') => {
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    document.execCommand(cmd, false);
+    syncToolbarState();
+    updateCharCount();
   };
 
   const handleLoadActiveSlot = (which: BroadcastMode) => {
     const active = broadcastSlots[which];
     if (!active) return;
     setSlot(which);
-    setPreviewVariant(which === 'header' ? 'banner' : 'popup');
     setTitle(active.title || '');
     setAudience(active.audience || 'all');
     setPinned(Boolean(active.pinned));
     setExpiresAt(active.expiresAt || '');
 
-    if (active.format === 'markdown') {
-      setFormat('markdown');
-      setMarkdownText(resolveBroadcastMarkdown(active));
-    } else {
-      setFormat('text');
-      setPlainMessage(active.message || '');
-    }
-    showToast(`Loaded active ${which} announcement into studio.`, 'info');
+    const rawBody =
+      active.format === 'markdown' ? resolveBroadcastMarkdown(active) : active.message || '';
+    const links = extractLinksAndPopulateEditor(editorRef.current, rawBody);
+    setLinkButtons(links);
+    updateCharCount();
+    showToast(`Loaded active ${which} announcement.`, 'info');
   };
 
-  const insertMarkdownSnippet = (before: string, after = '', fallback = 'text') => {
-    const el = markdownRef.current;
-    if (!el) {
-      setMarkdownText((prev) => `${prev}${prev && !prev.endsWith('\n') ? '\n' : ''}${before}${fallback}${after}`);
+  const handleAddLinkButton = () => {
+    const cleanLabel = linkLabel.trim().replace(/[\[\]]/g, '');
+    if (!cleanLabel) {
+      showToast('Enter a label for the link button.', 'error');
       return;
     }
-    const start = el.selectionStart ?? markdownText.length;
-    const end = el.selectionEnd ?? markdownText.length;
-    const selected = markdownText.slice(start, end) || fallback;
-    const next = `${markdownText.slice(0, start)}${before}${selected}${after}${markdownText.slice(end)}`.slice(
-      0,
-      MARKDOWN_ANNOUNCEMENT_MAX_LENGTH
-    );
-    setMarkdownText(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      const cursorStart = start + before.length;
-      el.setSelectionRange(cursorStart, cursorStart + selected.length);
-    });
+
+    const rawUrl = linkTarget === '__custom__' ? customLinkUrl.trim() : linkTarget;
+    if (rawUrl.startsWith('/')) {
+      const normalized = rawUrl.length > 1 ? rawUrl.replace(/\/+$/, '') : rawUrl;
+      if (!ALLOWED_ANNOUNCEMENT_ROUTES[normalized]) {
+        showToast('Select a valid page route.', 'error');
+        return;
+      }
+    } else {
+      const resolved = resolveMarkdownHref(rawUrl);
+      if (resolved.kind === 'blocked') {
+        showToast('Enter a valid https:// URL.', 'error');
+        return;
+      }
+    }
+
+    setLinkButtons((prev) => [
+      ...prev,
+      {
+        id: `btn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        label: cleanLabel.slice(0, 60),
+        url: rawUrl,
+      },
+    ]);
+    setLinkLabel('');
+    setCustomLinkUrl('');
+    setShowLinkForm(false);
+  };
+
+  const handleRemoveLinkButton = (id: string) => {
+    setLinkButtons((prev) => prev.filter((b) => b.id !== id));
   };
 
   const handlePublish = async () => {
     if (!user) return;
-    const activeBody = format === 'text' ? plainMessage.trim() : markdownText.trim();
-    if (!activeBody) {
-      showToast(
-        format === 'text'
-          ? 'Enter an announcement message first.'
-          : 'Enter Markdown announcement content first.',
-        'error'
-      );
+    const textBody = serializeEditor(editorRef.current);
+    const linksLine = linkButtons
+      .map((b) => `[${b.label}](${b.url})`)
+      .join(' ');
+    const combinedMessage = [textBody, linksLine].filter(Boolean).join('\n\n').trim();
+
+    if (!combinedMessage) {
+      showToast('Enter an announcement message first.', 'error');
       return;
     }
+
+    if (combinedMessage.length > MARKDOWN_ANNOUNCEMENT_MAX_LENGTH) {
+      showToast('Announcement is too long.', 'error');
+      return;
+    }
+
+    const hasFormatting =
+      linkButtons.length > 0 ||
+      Boolean(editorRef.current?.querySelector('strong, b, em, i'));
 
     setPublishing(true);
     try {
@@ -158,18 +307,15 @@ export function AnnouncementStudio({
         actorUid: user.uid,
         actorEmail: user.email || 'admin@skillswap',
         slot,
-        format: format === 'text' ? 'text' : 'markdown',
+        format: hasFormatting ? 'markdown' : 'text',
         title: title.trim(),
-        message: activeBody,
+        message: combinedMessage,
         smlSource: '',
         audience,
         pinned,
         expiresAt: expiresAt.trim(),
       });
-      showToast(
-        `Published ${format === 'text' ? 'text' : 'Markdown'} announcement to ${slot}.`,
-        'success'
-      );
+      showToast(`Published announcement to ${slot}.`, 'success');
       onRefreshAudit?.();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to publish announcement.', 'error');
@@ -187,7 +333,7 @@ export function AnnouncementStudio({
         actorEmail: user.email || 'admin@skillswap',
         slot: 'both',
       });
-      showToast('Turned off header & popup broadcasts.', 'success');
+      showToast('Turned off header & popup announcements.', 'success');
       onRefreshAudit?.();
     } catch {
       await onRunCommand('/broadcast off all');
@@ -196,71 +342,7 @@ export function AnnouncementStudio({
     }
   };
 
-  const handleSaveDraft = async () => {
-    if (!user) return;
-    setSavingDraft(true);
-    try {
-      const body = format === 'text' ? plainMessage.trim() : markdownText;
-      const saved = await saveAnnouncementDraft({
-        id: activeDraftId,
-        actorUid: user.uid,
-        actorEmail: user.email || 'admin@skillswap',
-        title: title.trim() || 'Untitled Announcement',
-        message: body,
-        format: format === 'text' ? 'text' : 'markdown',
-        smlSource: '',
-        slot,
-        audience,
-        pinned,
-        expiresAt: expiresAt.trim(),
-        status: 'draft',
-      });
-      setActiveDraftId(saved.id);
-      const updated = await listAnnouncementDrafts();
-      setDrafts(updated);
-      showToast(`Saved draft "${saved.title}".`, 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to save draft.', 'error');
-    } finally {
-      setSavingDraft(false);
-    }
-  };
-
-  const handleLoadDraft = (d: AnnouncementDraft) => {
-    setActiveDraftId(d.id);
-    setTitle(d.title);
-    if (d.format === 'text') {
-      setFormat('text');
-      setPlainMessage(d.message);
-    } else {
-      setFormat('markdown');
-      setMarkdownText(resolveBroadcastMarkdown(d));
-    }
-    setSlot(d.slot);
-    setAudience(d.audience);
-    setPinned(Boolean(d.pinned));
-    setExpiresAt(d.expiresAt || '');
-    setPreviewVariant(d.slot === 'header' ? 'banner' : 'popup');
-    showToast(`Loaded draft "${d.title}".`, 'info');
-  };
-
-  const handleDeleteDraft = async (draftId: string) => {
-    try {
-      await deleteAnnouncementDraft(draftId);
-      setDrafts((prev) => prev.filter((d) => d.id !== draftId));
-      if (activeDraftId === draftId) setActiveDraftId(undefined);
-      showToast('Deleted announcement draft.', 'info');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not delete draft.', 'error');
-    }
-  };
-
-  const slotBadgeText = (item: PlatformBroadcast | null) => {
-    if (!item?.active) return 'OFF';
-    if (item.format === 'markdown') return 'ON (Markdown)';
-    if (item.format === 'sml') return 'ON (Legacy SML)';
-    return 'ON (Text)';
-  };
+  const slotBadgeText = (item: PlatformBroadcast | null) => (item?.active ? 'ON' : 'OFF');
 
   return (
     <div className="w-full min-w-0 rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-4 sm:p-5">
@@ -268,7 +350,7 @@ export function AnnouncementStudio({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2D8C8]/80 pb-3">
         <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[#231B15]">
           <Megaphone className="h-4 w-4 shrink-0 text-[#8C6239]" />
-          <span className="truncate">Announcement Studio (Markdown)</span>
+          <span className="truncate">Announcement</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -298,55 +380,28 @@ export function AnnouncementStudio({
       </div>
 
       <div className="mt-3.5 space-y-3.5">
-        {/* Slot + Format Switchers */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="grid min-w-[240px] flex-1 grid-cols-3 gap-1.5">
-            {(
-              [
-                { id: 'header', label: '1. Header Box' },
-                { id: 'popup', label: '2. Popup Modal' },
-                { id: 'both', label: 'Both Slots' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  setSlot(opt.id);
-                  if (opt.id === 'header') setPreviewVariant('banner');
-                  if (opt.id === 'popup') setPreviewVariant('popup');
-                }}
-                className={`rounded-lg border px-2.5 py-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                  slot === opt.id
-                    ? 'border-[#231B15] bg-[#231B15] text-white'
-                    : 'border-[#E2D8C8] bg-[#FAF7F2] text-[#5E5044] hover:text-[#231B15]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1 rounded-lg bg-[#F3EDE2] p-1">
+        {/* Slot Selector */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              { id: 'header', label: '1. Header Box' },
+              { id: 'popup', label: '2. Popup Modal' },
+              { id: 'both', label: 'Both Slots' },
+            ] as const
+          ).map((opt) => (
             <button
+              key={opt.id}
               type="button"
-              onClick={() => setFormat('markdown')}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                format !== 'text' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044] hover:text-[#231B15]'
+              onClick={() => setSlot(opt.id)}
+              className={`rounded-lg border px-2.5 py-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                slot === opt.id
+                  ? 'border-[#231B15] bg-[#231B15] text-white'
+                  : 'border-[#E2D8C8] bg-[#FAF7F2] text-[#5E5044] hover:text-[#231B15]'
               }`}
             >
-              Markdown
+              {opt.label}
             </button>
-            <button
-              type="button"
-              onClick={() => setFormat('text')}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                format === 'text' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044] hover:text-[#231B15]'
-              }`}
-            >
-              Plain Text
-            </button>
-          </div>
+          ))}
         </div>
 
         {/* Title + Audience + Expiry */}
@@ -389,213 +444,156 @@ export function AnnouncementStudio({
           </div>
         </div>
 
-        {format === 'text' ? (
-          <div>
-            <div className="flex items-center justify-between">
-              <label className="block text-[11px] font-medium text-[#5E5044]">
-                Plain-Text Announcement Message
-              </label>
-              <span className="font-mono-tabular text-[11px] text-[#847566]">
-                {plainMessage.length.toLocaleString()} / {MARKDOWN_ANNOUNCEMENT_MAX_LENGTH.toLocaleString()}
-              </span>
-            </div>
-            <textarea
-              rows={4}
-              maxLength={MARKDOWN_ANNOUNCEMENT_MAX_LENGTH}
-              value={plainMessage}
-              onChange={(e) => setPlainMessage(e.target.value)}
-              placeholder="Announcement message shown to visitors..."
-              className="mt-1 w-full min-w-0 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#231B15] focus:border-[#8C6239] focus:outline-none"
-            />
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {/* ABOVE: Live Markdown Preview */}
-            <div className="min-w-0 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-3">
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#231B15]">
-                  <Eye className="h-3.5 w-3.5 text-[#8C6239]" />
-                  <span>Live Preview</span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    aria-label="Load starter Markdown template"
-                    defaultValue=""
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        handleApplyTemplate(e.target.value);
-                        e.target.value = '';
-                      }
-                    }}
-                    className="rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] px-2.5 py-1 text-[11px] text-[#231B15] focus:border-[#8C6239] focus:outline-none"
-                  >
-                    <option value="" disabled>
-                      Load Starter Template...
-                    </option>
-                    {MARKDOWN_ANNOUNCEMENT_TEMPLATES.map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>
-                        {tpl.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <div className="flex items-center gap-1 rounded-lg border border-[#E2D8C8] bg-[#F3EDE2] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewVariant('banner')}
-                      className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        previewVariant === 'banner' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044]'
-                      }`}
-                    >
-                      Banner
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewVariant('popup')}
-                      className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        previewVariant === 'popup' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044]'
-                      }`}
-                    >
-                      Popup
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className={`min-h-[72px] rounded-xl border border-[#E2D8C8] p-3.5 ${
-                  previewVariant === 'banner' ? 'bg-[#F3EDE2]' : 'bg-[#FFFDF9]'
+        {/* Simple Text Editor with Bold, Italic & Link Button */}
+        <div className="min-w-0 overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FFFDF9]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2D8C8] bg-[#F3EDE2] px-3 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applyFormat('bold')}
+                title="Bold"
+                className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  isBoldActive
+                    ? 'border-[#231B15] bg-[#231B15] text-white'
+                    : 'border-[#E2D8C8] bg-[#FFFDF9] text-[#231B15] hover:bg-[#FAF7F2]'
                 }`}
               >
-                {previewVariant === 'popup' && (
-                  <div className="mb-2.5 flex items-center gap-2.5 border-b border-[#E2D8C8]/70 pb-2">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E2D8C8] bg-[#F3EDE2] text-[#8C6239]">
-                      {pinned ? <Pin className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8C6239]">
-                        {pinned ? 'Pinned Announcement' : 'Platform Broadcast'}
-                      </p>
-                      <h4 className="truncate font-serif-display text-base font-semibold text-[#231B15]">
-                        {title || 'SkillSwap Announcement'}
-                      </h4>
-                    </div>
-                  </div>
-                )}
-
-                {previewVariant === 'banner' ? (
-                  <div className="flex items-start gap-2 text-xs leading-relaxed">
-                    {title.trim() && (
-                      <span className="shrink-0 font-semibold text-[#8C6239]">{title.trim()}:</span>
-                    )}
-                    <MarkdownAnnouncement
-                      markdown={markdownText}
-                      variant="banner"
-                      onNavigate={(page) =>
-                        showToast(`Preview clicked route: /${page === 'landing' ? '' : page}`, 'info')
-                      }
-                    />
-                  </div>
-                ) : (
-                  <MarkdownAnnouncement
-                    markdown={markdownText}
-                    variant="popup"
-                    onNavigate={(page) =>
-                      showToast(`Preview clicked route: /${page === 'landing' ? '' : page}`, 'info')
-                    }
-                  />
-                )}
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5E5044]">
-                <span className="inline-flex items-center gap-1.5 text-[#324028]">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  Pure Markdown rendering (supports headings, bold, italic, lists, quotes, code &amp; safe links).
-                </span>
-              </div>
+                <Bold className="h-3 w-3" /> Bold
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applyFormat('italic')}
+                title="Italic"
+                className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  isItalicActive
+                    ? 'border-[#231B15] bg-[#231B15] text-white'
+                    : 'border-[#E2D8C8] bg-[#FFFDF9] text-[#231B15] hover:bg-[#FAF7F2]'
+                }`}
+              >
+                <Italic className="h-3 w-3" /> Italic
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLinkForm((v) => !v)}
+                title="Add Link Button"
+                className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  showLinkForm
+                    ? 'border-[#8C6239] bg-[#8C6239] text-white'
+                    : 'border-[#E2D8C8] bg-[#FFFDF9] text-[#231B15] hover:bg-[#FAF7F2]'
+                }`}
+              >
+                <Link2 className="h-3 w-3" /> Add Link Button
+              </button>
             </div>
 
-            {/* BENEATH: Markdown Editor */}
-            <div className="min-w-0 overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FFFDF9]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2D8C8] bg-[#F3EDE2] px-3 py-2">
-                <div className="flex flex-wrap items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => insertMarkdownSnippet('**', '**', 'bold text')}
-                    title="Bold"
-                    className="inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#231B15] hover:bg-[#FAF7F2]"
-                  >
-                    <Bold className="h-3 w-3" /> Bold
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertMarkdownSnippet('*', '*', 'italic text')}
-                    title="Italic"
-                    className="inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#231B15] hover:bg-[#FAF7F2]"
-                  >
-                    <Italic className="h-3 w-3" /> Italic
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertMarkdownSnippet('### ', '', 'Heading')}
-                    title="Heading"
-                    className="inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#231B15] hover:bg-[#FAF7F2]"
-                  >
-                    <Heading3 className="h-3 w-3" /> Heading
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertMarkdownSnippet('- ', '', 'List item')}
-                    title="Bullet list"
-                    className="inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#231B15] hover:bg-[#FAF7F2]"
-                  >
-                    <List className="h-3 w-3" /> List
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertMarkdownSnippet('> ', '', 'Highlighted note')}
-                    title="Blockquote"
-                    className="inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#231B15] hover:bg-[#FAF7F2]"
-                  >
-                    <Quote className="h-3 w-3" /> Quote
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertMarkdownSnippet('`', '`', 'code')}
-                    title="Inline code"
-                    className="inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#231B15] hover:bg-[#FAF7F2]"
-                  >
-                    <Code2 className="h-3 w-3" /> Code
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertMarkdownSnippet('[', '](/courses)', 'Browse Courses')}
-                    title="Link"
-                    className="inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#231B15] hover:bg-[#FAF7F2]"
-                  >
-                    <Link2 className="h-3 w-3" /> Link
-                  </button>
-                </div>
-
-                <span className="font-mono-tabular text-[11px] text-[#5E5044]">
-                  {markdownText.length.toLocaleString()} / {MARKDOWN_ANNOUNCEMENT_MAX_LENGTH.toLocaleString()} chars
-                </span>
-              </div>
-
-              <textarea
-                ref={markdownRef}
-                rows={9}
-                maxLength={MARKDOWN_ANNOUNCEMENT_MAX_LENGTH}
-                aria-label="Markdown announcement editor"
-                value={markdownText}
-                onChange={(e) => setMarkdownText(e.target.value)}
-                placeholder={'### Announcement Heading\n\nWrite normal **Markdown** here with lists, > quotes, and [Course Links](/courses).'}
-                className="font-mono-tabular block w-full min-w-0 resize-y border-0 bg-[#FAF7F2] p-3.5 text-xs leading-relaxed text-[#231B15] placeholder:text-[#847566] focus:outline-none"
-              />
-            </div>
+            <span className="font-mono-tabular text-[11px] text-[#5E5044]">
+              {charCount.toLocaleString()} chars
+            </span>
           </div>
-        )}
+
+          {showLinkForm && (
+            <div className="flex flex-wrap items-end gap-2 border-b border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2.5">
+              <div className="min-w-[140px] flex-1">
+                <label className="block text-[10px] font-medium text-[#5E5044]">Button Text</label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={linkLabel}
+                  onChange={(e) => setLinkLabel(e.target.value)}
+                  placeholder="e.g. Browse Courses"
+                  className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] px-2.5 py-1.5 text-xs text-[#231B15] focus:border-[#8C6239] focus:outline-none"
+                />
+              </div>
+
+              <div className="min-w-[160px] flex-1">
+                <label className="block text-[10px] font-medium text-[#5E5044]">Destination</label>
+                <select
+                  value={linkTarget}
+                  onChange={(e) => setLinkTarget(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] px-2.5 py-1.5 text-xs text-[#231B15] focus:border-[#8C6239] focus:outline-none"
+                >
+                  {ROUTE_DESTINATIONS.map((dest) => (
+                    <option key={dest.value} value={dest.value}>
+                      {dest.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {linkTarget === '__custom__' && (
+                <div className="min-w-[180px] flex-1">
+                  <label className="block text-[10px] font-medium text-[#5E5044]">HTTPS URL</label>
+                  <input
+                    type="url"
+                    value={customLinkUrl}
+                    onChange={(e) => setCustomLinkUrl(e.target.value)}
+                    placeholder="https://example.com"
+                    className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] px-2.5 py-1.5 text-xs text-[#231B15] focus:border-[#8C6239] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleAddLinkButton}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg bg-[#8C6239] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#75502C]"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add
+              </button>
+            </div>
+          )}
+
+          <div className="relative">
+            {charCount === 0 && (
+              <span className="pointer-events-none absolute left-3.5 top-3 text-xs text-[#847566]">
+                Write your announcement message here...
+              </span>
+            )}
+            <div
+              ref={editorRef}
+              contentEditable
+              suppressContentEditableWarning
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Announcement message"
+              onInput={updateCharCount}
+              onKeyUp={syncToolbarState}
+              onMouseUp={syncToolbarState}
+              onPaste={(e) => {
+                e.preventDefault();
+                const plain = e.clipboardData.getData('text/plain');
+                document.execCommand('insertText', false, plain);
+                updateCharCount();
+              }}
+              className="min-h-[120px] w-full whitespace-pre-wrap break-words bg-[#FAF7F2] p-3.5 text-xs leading-relaxed text-[#231B15] focus:outline-none"
+            />
+          </div>
+
+          {linkButtons.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-[#E2D8C8] bg-[#FFFDF9] px-3 py-2.5">
+              <span className="text-[11px] font-medium text-[#5E5044]">Link Buttons:</span>
+              {linkButtons.map((btn) => (
+                <span
+                  key={btn.id}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#8C6239] px-2.5 py-1 text-[11px] font-medium text-white"
+                >
+                  <span>{btn.label}</span>
+                  <span className="text-[10px] opacity-80">({btn.url})</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${btn.label}`}
+                    onClick={() => handleRemoveLinkButton(btn.id)}
+                    className="rounded p-0.5 hover:bg-black/20"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Action Row */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -607,21 +605,7 @@ export function AnnouncementStudio({
               className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-[#8C6239] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#75502C] disabled:opacity-50"
             >
               <Megaphone className="h-3.5 w-3.5" />
-              {publishing
-                ? 'Publishing...'
-                : format === 'text'
-                ? 'Publish Text Broadcast'
-                : 'Publish Markdown'}
-            </button>
-
-            <button
-              type="button"
-              disabled={savingDraft}
-              onClick={() => void handleSaveDraft()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#231B15] hover:bg-[#F3EDE2] disabled:opacity-50"
-            >
-              <Save className="h-3.5 w-3.5 text-[#8C6239]" />
-              {savingDraft ? 'Saving...' : activeDraftId ? 'Update Draft' : 'Save Draft'}
+              {publishing ? 'Publishing...' : 'Publish Announcement'}
             </button>
 
             <button
@@ -657,55 +641,6 @@ export function AnnouncementStudio({
             </button>
           </div>
         </div>
-
-        {/* Saved Drafts List */}
-        {drafts.length > 0 && (
-          <div className="border-t border-[#E2D8C8] pt-3">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#231B15]">
-                <Bookmark className="h-3.5 w-3.5 text-[#8C6239]" />
-                Saved Announcement Drafts ({drafts.length})
-              </p>
-              {activeDraftId && (
-                <button
-                  type="button"
-                  onClick={() => setActiveDraftId(undefined)}
-                  className="text-[11px] text-[#8C6239] underline"
-                >
-                  New Draft
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {drafts.slice(0, 8).map((d) => (
-                <div
-                  key={d.id}
-                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
-                    activeDraftId === d.id
-                      ? 'border-[#8C6239] bg-[#F3EDE2]'
-                      : 'border-[#E2D8C8] bg-[#FAF7F2]'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleLoadDraft(d)}
-                    className="font-medium text-[#231B15] hover:text-[#8C6239]"
-                  >
-                    {d.title} ({d.format === 'text' ? 'TEXT' : 'MARKDOWN'} · {d.slot})
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete draft ${d.title}`}
-                    onClick={() => void handleDeleteDraft(d.id)}
-                    className="text-[#847566] hover:text-[#A1452C]"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

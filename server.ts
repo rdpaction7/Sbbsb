@@ -11,6 +11,11 @@ import { initializeApp as initializeAdminApp, cert, getApps } from 'firebase-adm
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, FieldValue } from 'firebase-admin/firestore';
 import { formatCourseDescriptionWithMeta } from './src/lib/courseMeta.ts';
+import {
+  buildStructuredDataJson,
+  getSeoForPath,
+  isPrivateNoindexPath,
+} from './src/lib/seoMeta.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2910,6 +2915,103 @@ async function startServer() {
   app.get('/api/download/skillswap.apk', handleApkDownload);
 
   // ---------------------------------------------------------------------------
+  // SEO: X-Robots-Tag for private/admin/API routes + robots.txt & sitemap.xml
+  // ---------------------------------------------------------------------------
+  app.use((req, res, next) => {
+    const search = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    if (isPrivateNoindexPath(req.path, search)) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+    next();
+  });
+
+  const serveStaticSeoFile = (filename: string, contentType: string) => (_req: Request, res: Response) => {
+    const prodFile = path.resolve(__dirname, 'dist', filename);
+    const pubFile = path.resolve(__dirname, 'public', filename);
+    const target = fs.existsSync(prodFile) ? prodFile : pubFile;
+    if (!fs.existsSync(target)) {
+      return res.status(404).type('text/plain').send('Not found');
+    }
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.sendFile(target);
+  };
+
+  app.get('/robots.txt', serveStaticSeoFile('robots.txt', 'text/plain; charset=utf-8'));
+  app.get('/sitemap.xml', serveStaticSeoFile('sitemap.xml', 'application/xml; charset=utf-8'));
+
+  const escapeHtmlAttr = (val: string) =>
+    val
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const injectRouteSeoIntoHtml = (html: string, reqPath: string, reqUrl: string): string => {
+    const search = reqUrl.includes('?') ? reqUrl.slice(reqUrl.indexOf('?')) : '';
+    const seo = getSeoForPath(reqPath, search);
+    const ldJson = buildStructuredDataJson(seo.page);
+
+    let out = html
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(seo.title)}</title>`)
+      .replace(
+        /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="description" content="${escapeHtmlAttr(seo.description)}" />`
+      )
+      .replace(
+        /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="robots" content="${escapeHtmlAttr(seo.robots)}" />`
+      )
+      .replace(
+        /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:type" content="${escapeHtmlAttr(seo.ogType)}" />`
+      )
+      .replace(
+        /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:url" content="${escapeHtmlAttr(seo.canonicalUrl)}" />`
+      )
+      .replace(
+        /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:title" content="${escapeHtmlAttr(seo.title)}" />`
+      )
+      .replace(
+        /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:description" content="${escapeHtmlAttr(seo.description)}" />`
+      )
+      .replace(
+        /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:image:alt" content="${escapeHtmlAttr(seo.ogImageAlt)}" />`
+      )
+      .replace(
+        /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="twitter:title" content="${escapeHtmlAttr(seo.title)}" />`
+      )
+      .replace(
+        /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="twitter:description" content="${escapeHtmlAttr(seo.description)}" />`
+      )
+      .replace(
+        /<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="twitter:image:alt" content="${escapeHtmlAttr(seo.ogImageAlt)}" />`
+      )
+      .replace(
+        /<script id="skillswap-ld-json" type="application\/ld\+json">[\s\S]*?<\/script>/i,
+        `<script id="skillswap-ld-json" type="application/ld+json">${ldJson}</script>`
+      );
+
+    if (seo.indexable) {
+      out = out.replace(
+        /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+        `<link rel="canonical" href="${escapeHtmlAttr(seo.canonicalUrl)}" />`
+      );
+    } else {
+      out = out.replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>\s*/i, '');
+    }
+
+    return out;
+  };
+
+  // ---------------------------------------------------------------------------
   // Vite Middleware (Dev) or Static Production Bundle (Prod)
   // ---------------------------------------------------------------------------
   if (process.env.NODE_ENV !== 'production') {
@@ -2923,9 +3025,20 @@ async function startServer() {
     const distPath = path.resolve(__dirname, 'dist');
     const indexHtmlPath = path.join(distPath, 'index.html');
     if (fs.existsSync(indexHtmlPath)) {
-      app.use(express.static(distPath));
-      app.get('*', (_req, res) => {
-        res.sendFile(indexHtmlPath);
+      const baseHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+      app.use(
+        express.static(distPath, {
+          index: false,
+          setHeaders: (res, filePath) => {
+            if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            }
+          },
+        })
+      );
+      app.get('*', (req, res) => {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(injectRouteSeoIntoHtml(baseHtml, req.path, req.originalUrl));
       });
     } else {
       app.get('/', (_req, res) => {

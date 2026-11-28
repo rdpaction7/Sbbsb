@@ -104,6 +104,9 @@ export function ProfilePage({ onNavigate, onOpenAuth }: ProfilePageProps) {
           <img
             src={avatarUrl || GENERATED_IMAGES.designCraft}
             alt={displayName || 'Profile'}
+            width={64}
+            height={64}
+            decoding="async"
             referrerPolicy="no-referrer"
             className="h-16 w-16 rounded-full border border-[#E2D8C8] object-cover"
           />

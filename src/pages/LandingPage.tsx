@@ -68,21 +68,31 @@ export function LandingPage({
 
           <div className="mt-8 space-y-4">
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onNavigate('courses')}
+              <a
+                href="/courses"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    onNavigate('courses');
+                  }
+                }}
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#231B15] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25]"
               >
                 Browse Courses
                 <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('discover')}
+              </a>
+              <a
+                href="/discover"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    onNavigate('discover');
+                  }
+                }}
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-5 py-2.5 text-sm font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2]"
               >
                 Explore Skills
-              </button>
+              </a>
             </div>
 
             {(!isSignedIn || !insideAndroidApp) && (
@@ -115,6 +125,8 @@ export function LandingPage({
           <img
             src={GENERATED_IMAGES.heroAtelier}
             alt="Creators and learners collaborating around a sunlit travertine table in the SkillSwap studio"
+            width={1200}
+            height={670}
             referrerPolicy="no-referrer"
             fetchPriority="high"
             decoding="async"
@@ -149,14 +161,19 @@ export function LandingPage({
           <h2 className="font-serif-display text-2xl font-semibold text-[#231B15] sm:text-3xl">
             Featured Courses
           </h2>
-          <button
-            type="button"
-            onClick={() => onNavigate('courses')}
+          <a
+            href="/courses"
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onNavigate('courses');
+              }
+            }}
             className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-[#8C6239] hover:text-[#231B15]"
           >
             View all
             <ArrowRight className="h-4 w-4" />
-          </button>
+          </a>
         </div>
 
         <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -170,7 +187,9 @@ export function LandingPage({
               <div className="aspect-[4/3] w-full overflow-hidden bg-[#F3EDE2]">
                 <img
                   src={course.thumbnailUrl || GENERATED_IMAGES.designCraft}
-                  alt={course.title}
+                  alt={`${course.title} — ${course.category} course on SkillSwap`}
+                  width={960}
+                  height={717}
                   referrerPolicy="no-referrer"
                   loading="lazy"
                   decoding="async"
@@ -242,17 +261,22 @@ export function LandingPage({
 
         <div className="rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-6 lg:col-span-7">
           <div className="flex items-center justify-between border-b border-[#E2D8C8] pb-4">
-            <h3 className="font-serif-display text-xl font-semibold text-[#231B15]">
+            <h2 className="font-serif-display text-xl font-semibold text-[#231B15]">
               Community Mentors
-            </h3>
-            <button
-              type="button"
-              onClick={() => onNavigate('discover')}
+            </h2>
+            <a
+              href="/discover"
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  onNavigate('discover');
+                }
+              }}
               className="inline-flex items-center gap-1 text-xs font-medium text-[#8C6239] hover:text-[#231B15]"
             >
               Browse all
               <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            </a>
           </div>
 
           <div className="divide-y divide-[#E2D8C8]">
@@ -261,7 +285,9 @@ export function LandingPage({
                 <div className="flex items-center gap-3.5">
                   <img
                     src={m.avatarUrl}
-                    alt={m.displayName}
+                    alt={`${m.displayName}, ${m.location || 'SkillSwap'} mentor`}
+                    width={44}
+                    height={44}
                     referrerPolicy="no-referrer"
                     loading="lazy"
                     decoding="async"

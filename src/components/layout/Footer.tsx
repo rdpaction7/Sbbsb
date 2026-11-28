@@ -43,19 +43,55 @@ export function Footer({ onNavigate, onOpenDisplaySettings, onOpenApkPopup, isAd
           <span>&copy; 2026</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#5E5044]">
-          <button type="button" onClick={() => onNavigate('discover')} className="hover:text-[#231B15]">
+        <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#5E5044]">
+          <a
+            href="/discover"
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onNavigate('discover');
+              }
+            }}
+            className="hover:text-[#231B15]"
+          >
             Discover
-          </button>
-          <button type="button" onClick={() => onNavigate('courses')} className="hover:text-[#231B15]">
+          </a>
+          <a
+            href="/courses"
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onNavigate('courses');
+              }
+            }}
+            className="hover:text-[#231B15]"
+          >
             Courses
-          </button>
-          <button type="button" onClick={() => onNavigate('privacy')} className="hover:text-[#231B15]">
+          </a>
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onNavigate('privacy');
+              }
+            }}
+            className="hover:text-[#231B15]"
+          >
             Privacy
-          </button>
-          <button type="button" onClick={() => onNavigate('terms')} className="hover:text-[#231B15]">
+          </a>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onNavigate('terms');
+              }
+            }}
+            className="hover:text-[#231B15]"
+          >
             Terms
-          </button>
+          </a>
           {!insideAndroidApp && (
             <button
               type="button"
@@ -75,7 +111,7 @@ export function Footer({ onNavigate, onOpenDisplaySettings, onOpenApkPopup, isAd
               Admin
             </button>
           )}
-        </div>
+        </nav>
       </div>
     </footer>
   );

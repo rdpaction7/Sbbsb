@@ -20,14 +20,19 @@ export function LegalPage({
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 pb-24 sm:px-6 sm:py-14 sm:pb-16">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigate('landing')}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+              e.preventDefault();
+              onNavigate('landing');
+            }
+          }}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5E5044] transition-colors hover:text-[#231B15]"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to SkillSwap
-        </button>
+        </a>
 
         <div
           role="tablist"
@@ -139,13 +144,18 @@ export function LegalPage({
             </h2>
             <p className="mt-2">
               By accessing <span className="font-medium text-[#231B15]">skillswap.is-a.dev</span> or installing the SkillSwap Android APK, you agree to these Terms of Service and our{' '}
-              <button
-                type="button"
-                onClick={() => onNavigate('privacy')}
+              <a
+                href="/privacy"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    onNavigate('privacy');
+                  }
+                }}
                 className="font-medium text-[#8C6239] underline underline-offset-2 hover:text-[#231B15]"
               >
                 Privacy Policy
-              </button>
+              </a>
               .
             </p>
           </section>
@@ -192,13 +202,18 @@ export function LegalPage({
       )}
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2D8C8] pt-6">
-        <button
-          type="button"
-          onClick={() => onNavigate(isPrivacy ? 'terms' : 'privacy')}
+        <a
+          href={isPrivacy ? '/terms' : '/privacy'}
+          onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+              e.preventDefault();
+              onNavigate(isPrivacy ? 'terms' : 'privacy');
+            }
+          }}
           className="rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-2 text-xs font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2]"
         >
           {isPrivacy ? 'Read Terms of Service' : 'Read Privacy Policy'}
-        </button>
+        </a>
 
         {!legalAccepted ? (
           <button
