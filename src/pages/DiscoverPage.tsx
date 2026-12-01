@@ -290,7 +290,7 @@ export function DiscoverPage({ onOpenAuth, onOpenConversation }: DiscoverPagePro
 
       {/* Content Grid */}
       {loading ? (
-        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((n) => (
             <div key={n} className="h-48 animate-pulse rounded-xl border border-[#E2D8C8] bg-[#F3EDE2]/60" />
           ))}
@@ -302,7 +302,7 @@ export function DiscoverPage({ onOpenAuth, onOpenConversation }: DiscoverPagePro
             <p className="mt-1 text-sm text-[#5E5044]">Try clearing your search or offer the first skill in this category.</p>
           </div>
         ) : (
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filteredSkills.map((skill) => {
               const isOwn = user?.uid === skill.ownerId;
               return (
@@ -374,7 +374,7 @@ export function DiscoverPage({ onOpenAuth, onOpenConversation }: DiscoverPagePro
           </div>
         )
       ) : (
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredProfiles.map((member) => (
             <article
               key={member.uid}

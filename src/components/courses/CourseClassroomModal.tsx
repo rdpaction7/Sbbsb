@@ -272,7 +272,7 @@ function ProtectedAudioPlayer({ src, title }: { src: string; title: string }) {
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="no-media-save rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-4"
+      className="no-media-save min-w-0 overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-3.5 sm:p-4"
     >
       <audio
         ref={audioRef}
@@ -412,7 +412,7 @@ function ProtectedDocumentStage({ mediaUrl, filename, title }: { mediaUrl: strin
           Read the complete structured guide in the Lesson Notes section below.
         </div>
       ) : (
-        <div className="relative h-[420px] w-full bg-[#FAF7F2]">
+        <div className="relative h-[300px] w-full bg-[#FAF7F2] sm:h-[420px]">
           <iframe
             title={`In-website lesson document: ${title}`}
             src={viewerSrc}
@@ -565,7 +565,7 @@ export function CourseClassroomModal({
               <span aria-hidden="true"> · </span>
               <span className="font-mono-tabular">{course.uniqueViewsCount} unique views</span>
             </p>
-            <h2 className="mt-1 truncate font-serif-display text-xl font-semibold text-[#231B15] sm:text-2xl">
+            <h2 className="mt-1 break-words font-serif-display text-lg font-semibold leading-snug text-[#231B15] sm:text-2xl">
               {course.title}
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
@@ -606,7 +606,7 @@ export function CourseClassroomModal({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-3.5 sm:p-6">
           {previewBanner && (
             <div className="mb-4 rounded-xl border border-[#8C6239]/40 bg-[#F3EDE2] px-4 py-3 text-xs text-[#231B15]">
               <p className="font-semibold text-[#8C6239]">Staged Change Preview</p>
@@ -630,7 +630,7 @@ export function CourseClassroomModal({
           )}
 
           {/* Two-Zone Classroom Layout: Main Active Lesson Stage + Curriculum Outline */}
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(260px,0.95fr)]">
+          <div className="grid min-w-0 grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(260px,0.95fr)]">
             {/* LEFT: Active Lesson Stage */}
             <div className="min-w-0 space-y-4">
               {loadingLessons ? (
@@ -638,8 +638,8 @@ export function CourseClassroomModal({
               ) : activeLesson ? (
                 <>
                   {/* Lesson Indicator & Next/Prev Controls */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-3">
-                    <div className="min-w-0">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-3 sm:px-4">
+                    <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-[#8C6239]">
                         Lesson {activeLesson.order} of {lessons.length}
                         {activeLesson.durationLabel ? (
@@ -649,7 +649,7 @@ export function CourseClassroomModal({
                           <span className="font-medium text-[#4E5D42]"> · Free Preview</span>
                         ) : null}
                       </p>
-                      <h3 className="mt-0.5 truncate font-serif-display text-lg font-semibold text-[#231B15]">
+                      <h3 className="mt-0.5 break-words font-serif-display text-base font-semibold leading-snug text-[#231B15] sm:text-lg">
                         {activeLesson.title}
                       </h3>
                       {!activeLesson.lockedPlaceholder &&
@@ -686,7 +686,7 @@ export function CourseClassroomModal({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
                         disabled={safeIndex <= 0}
@@ -738,7 +738,7 @@ export function CourseClassroomModal({
                       )}
                     </div>
                   ) : (
-                    <div className="space-y-4">
+                    <div className="min-w-0 space-y-4">
                       {/* Active Media Stage: Either selected attached asset or main lesson media */}
                       {selectedAsset ? (
                         <div className="space-y-3">
@@ -850,36 +850,38 @@ export function CourseClassroomModal({
 
                       {/* Attached Study Assets & Materials (Up to 10 Files) */}
                       {activeLesson.assets && activeLesson.assets.length > 0 && (
-                        <div className="rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-4 sm:p-5">
-                          <div className="flex items-center justify-between gap-2 border-b border-[#E2D8C8] pb-2.5">
-                            <div className="flex items-center gap-2">
-                              <Paperclip className="h-4 w-4 text-[#8C6239]" />
+                        <div className="min-w-0 overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-3.5 sm:p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#E2D8C8] pb-2.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <Paperclip className="h-4 w-4 shrink-0 text-[#8C6239]" />
                               <h4 className="text-xs font-semibold text-[#8C6239]">
                                 Lesson Study Assets &amp; Files ({activeLesson.assets.length}/10)
                               </h4>
                             </div>
-                            <span className="text-[11px] text-[#847566]">
+                            <span className="shrink-0 text-[11px] text-[#847566]">
                               In-Website Streaming
                             </span>
                           </div>
-                          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                             {activeLesson.assets.map((asset, aIdx) => {
                               const isCurrent = selectedAsset?.id === asset.id;
                               return (
                                 <div
                                   key={asset.id || aIdx}
-                                  className={`flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs transition-colors ${
+                                  className={`flex min-w-0 max-w-full items-center justify-between gap-2.5 overflow-hidden rounded-lg border p-2.5 text-xs transition-colors ${
                                     isCurrent
                                       ? 'border-[#8C6239] bg-[#FFFDF9] shadow-xs'
                                       : 'border-[#E2D8C8] bg-[#FFFDF9]/80 hover:bg-[#FFFDF9]'
                                   }`}
                                 >
-                                  <div className="flex min-w-0 items-center gap-2">
+                                  <div className="flex min-w-0 flex-1 items-center gap-2">
                                     <span className="font-mono-tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F3EDE2] text-[11px] font-semibold text-[#8C6239]">
                                       {aIdx + 1}
                                     </span>
-                                    <div className="min-w-0">
-                                      <p className="truncate font-medium text-[#231B15]">{asset.name}</p>
+                                    <div className="min-w-0 flex-1">
+                                      <p title={asset.name} className="truncate font-medium text-[#231B15]">
+                                        {asset.name}
+                                      </p>
                                       <p className="text-[10px] text-[#847566]">
                                         {asset.type ? <span className="capitalize">{asset.type}</span> : 'Asset'}
                                         {asset.size ? ` · ${(asset.size / (1024 * 1024)).toFixed(1)} MB` : ''}
@@ -889,7 +891,7 @@ export function CourseClassroomModal({
                                   <button
                                     type="button"
                                     onClick={() => setSelectedAsset(isCurrent ? null : asset)}
-                                    className={`shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                    className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                                       isCurrent
                                         ? 'bg-[#8C6239] text-white'
                                         : 'bg-[#231B15] text-[#FAF7F2] hover:bg-[#3A2E25]'
@@ -905,8 +907,8 @@ export function CourseClassroomModal({
                       )}
 
                       {/* In-Lesson Reading Notes / Guide */}
-                      <div className="rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-4 sm:p-5">
-                        <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-3.5 sm:p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <h4 className="text-xs font-semibold text-[#8C6239]">
                             Lesson {activeLesson.order} Study Notes
                           </h4>
@@ -914,7 +916,7 @@ export function CourseClassroomModal({
                             {lessonTypeLabel(activeLesson.contentType)}
                           </span>
                         </div>
-                        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#231B15]">
+                        <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-[#231B15]">
                           {activeLesson.notes || cleanDescription}
                         </p>
                       </div>
@@ -924,8 +926,8 @@ export function CourseClassroomModal({
               ) : null}
 
               {/* About This Course */}
-              <div className="rounded-xl border border-[#E2D8C8] bg-[#FFFDF9] p-4">
-                <div className="flex items-center justify-between gap-2 border-b border-[#E2D8C8]/60 pb-2">
+              <div className="min-w-0 overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FFFDF9] p-3.5 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2D8C8]/60 pb-2">
                   <h4 className="text-xs font-semibold text-[#8C6239]">About This Course</h4>
                   {canInspectCourseId && (
                     <button
@@ -938,7 +940,7 @@ export function CourseClassroomModal({
                     </button>
                   )}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-[#5E5044] whitespace-pre-line">{cleanDescription}</p>
+                <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-[#5E5044]">{cleanDescription}</p>
                 {approvedByFromDesc && (
                   <p className="mt-3 rounded-lg border border-[#4E5D42]/30 bg-[#F4F7F1] px-3 py-1.5 text-xs font-medium text-[#3F4D34]">
                     Approved by: {approvedByFromDesc}
@@ -969,7 +971,7 @@ export function CourseClassroomModal({
                         key={lesson.id}
                         type="button"
                         onClick={() => setActiveLessonIndex(idx)}
-                        className={`flex min-h-[54px] w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                        className={`flex min-h-[54px] w-full min-w-0 items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                           isSelected
                             ? 'border-[#8C6239] bg-[#FFFDF9] shadow-xs'
                             : 'border-[#E2D8C8]/80 bg-[#FFFDF9]/60 hover:bg-[#FFFDF9]'

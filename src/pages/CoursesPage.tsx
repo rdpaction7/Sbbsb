@@ -445,7 +445,7 @@ export function CoursesPage({
 
       {/* Course Lists */}
       {loading ? (
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((n) => (
             <div key={n} className="h-72 animate-pulse rounded-xl border border-[#E2D8C8] bg-[#F3EDE2]/60" />
           ))}
@@ -457,7 +457,7 @@ export function CoursesPage({
             <p className="mt-1 text-sm text-[#5E5044]">Try broadening your search or category filter.</p>
           </div>
         ) : (
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {marketplaceCourses.map((course) => {
               const enrolled = enrolledCourseIds.has(course.id);
               const isOwnerUser = user?.uid === course.creatorId;
@@ -631,7 +631,7 @@ export function CoursesPage({
             <p className="mt-1 text-sm text-[#5E5044]">Enroll in any free or SkillCoin course to access its studio materials.</p>
           </div>
         ) : (
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {enrolledCoursesList.map((course) => (
               <article key={course.id} className="overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FFFDF9] p-5">
                 <p className="text-xs text-[#4E5D42] font-medium">Enrolled · {course.category}</p>
@@ -1383,7 +1383,7 @@ function CourseCreatorModal({
             />
           </div>
 
-          <div className="grid gap-3.5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-medium text-[#5E5044]">Category</label>
               <select
@@ -1634,7 +1634,7 @@ function CourseCreatorModal({
                         </div>
                       </div>
 
-                      <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <div className="sm:col-span-2">
                           <label className="block text-[11px] font-medium text-[#5E5044]">
                             Lesson Title
@@ -1672,7 +1672,7 @@ function CourseCreatorModal({
                         </div>
                       </div>
 
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                           <label className="block text-[11px] font-medium text-[#5E5044]">
                             Duration / Study Time (optional)

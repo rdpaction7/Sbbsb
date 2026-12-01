@@ -152,7 +152,7 @@ export function WalletRewardsPage({ onOpenAuth }: WalletRewardsPageProps) {
       </div>
 
       {/* Summary Row */}
-      <div className="mt-5 grid gap-4 sm:mt-6 sm:grid-cols-3 sm:gap-5">
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:mt-6 sm:grid-cols-3 sm:gap-5">
         <div className="rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-5 sm:p-6">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#847566]">Available Balance</span>

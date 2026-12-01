@@ -152,7 +152,7 @@ export function ProfilePage({ onNavigate, onOpenAuth }: ProfilePageProps) {
             Edit Profile &amp; Skills
           </h2>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-[#5E5044]">Display Name</label>
               <input
@@ -178,7 +178,7 @@ export function ProfilePage({ onNavigate, onOpenAuth }: ProfilePageProps) {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-[#5E5044]">Location (optional)</label>
               <input
