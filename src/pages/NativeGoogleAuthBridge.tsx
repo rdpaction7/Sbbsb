@@ -100,7 +100,7 @@ export function NativeGoogleAuthBridge() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF7F2] px-4 py-10 text-[#231B15]">
       <div className="w-full max-w-md rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-7 text-center shadow-xl">
         <img
-          src="/assets/aistudio/IMG_20261119_191512_b466a815.jpg"
+          src="/favicon.png"
           alt="KnackBit Logo"
           width={64}
           height={64}

@@ -2864,7 +2864,7 @@ async function startServer() {
           return res.status(502).end();
         }
         res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-        res.setHeader('Content-Disposition', 'attachment; filename="SkillSwap.apk"');
+        res.setHeader('Content-Disposition', 'attachment; filename="KnackBit.apk"');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'public, max-age=3600');
         const len = probe.headers.get('content-length');
@@ -2876,7 +2876,7 @@ async function startServer() {
     }
 
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="SkillSwap.apk"');
+    res.setHeader('Content-Disposition', 'attachment; filename="KnackBit.apk"');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=3600');
 
@@ -2889,7 +2889,7 @@ async function startServer() {
         },
       });
       if (!upstreamRes.ok || !upstreamRes.body) {
-        return res.status(502).send('SkillSwap APK is temporarily unavailable.');
+        return res.status(502).send('KnackBit APK is temporarily unavailable.');
       }
       const contentLength = upstreamRes.headers.get('content-length');
       if (contentLength) {
@@ -2907,11 +2907,12 @@ async function startServer() {
       });
       return nodeStream.pipe(res);
     } catch {
-      return res.status(502).send('Unable to reach SkillSwap APK download server.');
+      return res.status(502).send('Unable to reach KnackBit APK download server.');
     }
   };
 
   app.get('/api/download/apk', handleApkDownload);
+  app.get('/api/download/knackbit.apk', handleApkDownload);
   app.get('/api/download/skillswap.apk', handleApkDownload);
 
   // ---------------------------------------------------------------------------

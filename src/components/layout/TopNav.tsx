@@ -61,7 +61,7 @@ export function TopNav({
           className="group inline-flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-[#8C6239]"
         >
           <img
-            src="/assets/aistudio/IMG_20261119_191512_b466a815.jpg"
+            src="/favicon.png"
             alt="KnackBit Logo"
             width={36}
             height={36}

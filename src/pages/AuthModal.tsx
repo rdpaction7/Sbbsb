@@ -90,7 +90,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
 
         <div className="flex items-center gap-3 pr-8">
           <img
-            src="/assets/aistudio/IMG_20261119_191512_b466a815.jpg"
+            src="/favicon.png"
             alt="KnackBit Logo"
             width={44}
             height={44}
