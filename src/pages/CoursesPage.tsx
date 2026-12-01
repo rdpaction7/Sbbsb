@@ -24,9 +24,9 @@ import {
 import {
   DEFAULT_CATEGORIES,
   GENERATED_IMAGES,
-  SHOWCASE_COURSES,
   SKILLCOIN_RULES,
 } from '@/src/lib/constants';
+import { EMBEDDED_COURSES, isEmbeddedCourseId } from '@/src/lib/embeddedCourses';
 import { parseCourseMetaFromDescription } from '@/src/lib/courseMeta';
 import {
   getStorageStatus,
@@ -115,6 +115,23 @@ export function CoursesPage({
   const [deleteConfirm, setDeleteConfirm] = useState<Course | null>(null);
   const [busyEnroll, setBusyEnroll] = useState(false);
   const [copiedCourseId, setCopiedCourseId] = useState<string | null>(null);
+  const [embeddedEnrolledIds, setEmbeddedEnrolledIds] = useState<string[]>([]);
+
+  const embeddedStorageKey = user?.uid ? `kb_embedded_enrollments_${user.uid}` : null;
+
+  useEffect(() => {
+    if (!embeddedStorageKey) {
+      setEmbeddedEnrolledIds([]);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(embeddedStorageKey);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      setEmbeddedEnrolledIds(Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []);
+    } catch {
+      setEmbeddedEnrolledIds([]);
+    }
+  }, [embeddedStorageKey]);
 
   const handleCopyCourseId = async (id: string) => {
     try {
@@ -163,10 +180,10 @@ export function CoursesPage({
     }
   }, [initialSelectedCourse]);
 
-  const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
+  const enrolledCourseIds = new Set([...enrollments.map((e) => e.courseId), ...embeddedEnrolledIds]);
   const combinedCourses = [
     ...courses,
-    ...SHOWCASE_COURSES.filter((sc) => !courses.some((rc) => rc.id === sc.id)),
+    ...EMBEDDED_COURSES.filter((ec) => !courses.some((rc) => rc.id === ec.id)),
   ];
 
   const marketplaceCourses = combinedCourses
@@ -177,11 +194,13 @@ export function CoursesPage({
       if (priceFilter === 'paid' && c.price === 0) return false;
       const q = search.trim().toLowerCase();
       if (!q) return true;
+      const { cleanDescription } = parseCourseMetaFromDescription(c.description);
       return (
         c.title.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
+        cleanDescription.toLowerCase().includes(q) ||
         c.creatorName.toLowerCase().includes(q) ||
-        c.category.toLowerCase().includes(q)
+        c.category.toLowerCase().includes(q) ||
+        ((isAdmin || isOwner) && c.id.toLowerCase().includes(q))
       );
     })
     .sort((a, b) => {
@@ -195,7 +214,7 @@ export function CoursesPage({
 
   const handleOpenCourse = async (course: Course) => {
     setSelectedCourse(course);
-    if (user && !course.id.startsWith('showcase-') && course.status === 'approved') {
+    if (user && !isEmbeddedCourseId(course.id) && course.status === 'approved') {
       const recorded = await recordUniqueCourseView(course.id, user.uid);
       if (recorded) {
         setCourses((prev) =>
@@ -218,16 +237,27 @@ export function CoursesPage({
       return;
     }
     if (isDemo) {
-      showToast('Demo Explorer cannot purchase or enroll in live courses. Sign in to continue.', 'error');
+      showToast(
+        isEmbeddedCourseId(course.id)
+          ? 'All lessons are open to stream now. Sign in to save this course to your Library.'
+          : 'Demo Explorer cannot purchase or enroll in live courses. Sign in to continue.',
+        isEmbeddedCourseId(course.id) ? 'info' : 'error'
+      );
       return;
     }
-    if (course.id.startsWith('showcase-')) {
-      showToast(
-        course.price === 0
-          ? 'Previewing free showcase curriculum.'
-          : 'Showcase courses are read-only previews. Publish or purchase live community courses!',
-        'info'
-      );
+    if (isEmbeddedCourseId(course.id)) {
+      const next = embeddedEnrolledIds.includes(course.id)
+        ? embeddedEnrolledIds
+        : [...embeddedEnrolledIds, course.id];
+      setEmbeddedEnrolledIds(next);
+      if (embeddedStorageKey) {
+        try {
+          localStorage.setItem(embeddedStorageKey, JSON.stringify(next));
+        } catch {
+          // ignore storage limits
+        }
+      }
+      showToast(`Added "${course.title}" to your Library.`, 'success');
       return;
     }
     if (course.status !== 'approved') {
@@ -476,37 +506,41 @@ export function CoursesPage({
                         </button>
                       </h2>
 
-                      {/* Course ID & Approved By Badges */}
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleCopyCourseId(course.id);
-                          }}
-                          title="Click to copy Course ID for admin commands (/approvecourse, /suspendcourse, /deletecourse, /denycourse)"
-                          className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#8C6239]/40 bg-[#F3EDE2] px-2 py-0.5 text-[10px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
-                        >
-                          {copiedCourseId === course.id ? (
-                            <Check className="h-3 w-3 text-[#4E5D42]" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
+                      {/* Course ID (Owner/Admin only) & Approved By Badges */}
+                      {((isAdmin || isOwner) || approvedByFromDesc) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {(isAdmin || isOwner) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleCopyCourseId(course.id);
+                              }}
+                              title="Click to copy Course ID for admin commands (/approvecourse, /suspendcourse, /deletecourse, /denycourse)"
+                              className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#8C6239]/40 bg-[#F3EDE2] px-2 py-0.5 text-[10px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
+                            >
+                              {copiedCourseId === course.id ? (
+                                <Check className="h-3 w-3 text-[#4E5D42]" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              <span>ID: {course.id}</span>
+                            </button>
                           )}
-                          <span>ID: {course.id}</span>
-                        </button>
-                        {approvedByFromDesc && (
-                          <span className="inline-flex items-center rounded border border-[#4E5D42]/30 bg-[#F4F7F1] px-2 py-0.5 text-[10px] font-medium text-[#3F4D34]">
-                            Approved by: {approvedByFromDesc}
-                          </span>
-                        )}
-                      </div>
+                          {approvedByFromDesc && (
+                            <span className="inline-flex items-center rounded border border-[#4E5D42]/30 bg-[#F4F7F1] px-2 py-0.5 text-[10px] font-medium text-[#3F4D34]">
+                              Approved by: {approvedByFromDesc}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       <p className="mt-2 line-clamp-2 text-sm text-[#5E5044]">{cleanDescription}</p>
                     </div>
 
                     <div>
-                      {/* Admin/Owner Quick Action Bar */}
-                      {(isAdmin || isOwner) && (
+                      {/* Admin/Owner Quick Action Bar (for live Firestore courses) */}
+                      {(isAdmin || isOwner) && !isEmbeddedCourseId(course.id) && (
                         <div className="mt-4 flex flex-wrap items-center gap-1 border-t border-[#E2D8C8]/60 pt-2.5 text-[10px]">
                           <span className="font-semibold text-[#8C6239]">Admin:</span>
                           {course.status !== 'approved' && (
@@ -668,21 +702,23 @@ export function CoursesPage({
                       </span>
                     </p>
                     <h2 className="mt-1 font-serif-display text-xl font-semibold text-[#231B15]">{course.title}</h2>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyCourseId(course.id)}
-                        title="Click to copy Course ID for admin commands (/approvecourse, /suspendcourse, /deletecourse, /denycourse)"
-                        className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#8C6239]/40 bg-[#F3EDE2] px-2 py-0.5 text-[10px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
-                      >
-                        {copiedCourseId === course.id ? (
-                          <Check className="h-3 w-3 text-[#4E5D42]" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                        <span>ID: {course.id}</span>
-                      </button>
-                    </div>
+                    {(isAdmin || isOwner) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyCourseId(course.id)}
+                          title="Click to copy Course ID for admin commands (/approvecourse, /suspendcourse, /deletecourse, /denycourse)"
+                          className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#8C6239]/40 bg-[#F3EDE2] px-2 py-0.5 text-[10px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
+                        >
+                          {copiedCourseId === course.id ? (
+                            <Check className="h-3 w-3 text-[#4E5D42]" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          <span>ID: {course.id}</span>
+                        </button>
+                      </div>
+                    )}
                     {hasPendingEdit && (
                       <p className="mt-1.5 text-xs font-medium text-[#8C6239]">
                         Edit request pending Owner &amp; Admin review — learners still see the unchanged live version until approved.
@@ -773,6 +809,7 @@ export function CoursesPage({
           isEnrolled={enrolledCourseIds.has(selectedCourse.id)}
           isOwner={user?.uid === selectedCourse.creatorId}
           isAdmin={isAdmin}
+          isPlatformOwner={isOwner}
           isDemo={isDemo}
           viewerLabel={profile?.username || profile?.displayName || user?.email?.split('@')[0] || 'member'}
           walletBalance={wallet?.balance ?? 0}
@@ -814,6 +851,7 @@ export function CoursesPage({
           isEnrolled={true}
           isOwner={true}
           isAdmin={isAdmin}
+          isPlatformOwner={isOwner}
           isDemo={false}
           viewerLabel={profile?.username || profile?.displayName || user?.email?.split('@')[0] || 'creator'}
           walletBalance={wallet?.balance ?? 0}
@@ -933,7 +971,11 @@ function CourseCreatorModal({
       : null;
 
   const [title, setTitle] = useState(seedFromPending?.title ?? initial?.title ?? '');
-  const [description, setDescription] = useState(seedFromPending?.description ?? initial?.description ?? '');
+  const [description, setDescription] = useState(
+    () =>
+      parseCourseMetaFromDescription(seedFromPending?.description ?? initial?.description ?? '')
+        .cleanDescription
+  );
   const [category, setCategory] = useState(
     seedFromPending?.category ?? initial?.category ?? categories[0]?.name ?? 'Design & Typography'
   );
@@ -1015,7 +1057,7 @@ function CourseCreatorModal({
               altMediaUrl: '',
               filename: 'Preview video',
               durationLabel: 'Preview',
-              notes: initial.description,
+              notes: parseCourseMetaFromDescription(initial.description).cleanDescription,
               isFreePreview: true,
             });
           }
@@ -1030,7 +1072,9 @@ function CourseCreatorModal({
               altMediaUrl: '',
               filename: initial.assetFilename,
               durationLabel: 'Main Lesson',
-              notes: initial.syllabusSummary || initial.description,
+              notes:
+                initial.syllabusSummary ||
+                parseCourseMetaFromDescription(initial.description).cleanDescription,
               isFreePreview: initial.price === 0,
             });
           }
@@ -1279,7 +1323,7 @@ function CourseCreatorModal({
             ? 'Manage Course & Lessons'
             : 'Publish a Course'}
         </h2>
-        {initial?.id && (
+        {(isAdmin || isOwner) && initial?.id && (
           <div className="mt-2 flex items-center gap-2">
             <span className="font-mono-tabular inline-flex items-center gap-1.5 rounded-md border border-[#8C6239]/40 bg-[#F3EDE2] px-2.5 py-1 text-xs text-[#8C6239]">
               Course ID: <strong className="text-[#231B15]">{initial.id}</strong>
@@ -1539,7 +1583,7 @@ function CourseCreatorModal({
                           <span className="font-mono-tabular text-xs font-semibold text-[#8C6239]">
                             Lesson {idx + 1}
                           </span>
-                          {lesson.id && (
+                          {(isAdmin || isOwner) && lesson.id && (
                             <span className="font-mono-tabular inline-flex items-center gap-1 rounded bg-[#F3EDE2] px-2 py-0.5 text-[10px] text-[#5E5044]">
                               Lesson ID: <strong className="text-[#231B15]">{lesson.id}</strong>
                               <button

@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { downloadSkillSwapApk, isInsideAndroidAppWrapper } from '@/src/lib/apkDownload';
 import { useToast } from '@/src/components/ui/Toast';
-import { GENERATED_IMAGES, SHOWCASE_COURSES, SHOWCASE_PROFILES } from '@/src/lib/constants';
+import { GENERATED_IMAGES, SHOWCASE_PROFILES } from '@/src/lib/constants';
+import { EMBEDDED_COURSES } from '@/src/lib/embeddedCourses';
 import type { AppPage } from '@/src/components/layout/TopNav';
 import type { Course } from '@/src/types';
 
@@ -30,7 +31,11 @@ export function LandingPage({
   const insideAndroidApp = useMemo(() => isInsideAndroidAppWrapper(), []);
   const featured = useMemo(() => {
     const approvedCourses = courses.filter((c) => c.status === 'approved');
-    return (approvedCourses.length > 0 ? approvedCourses : SHOWCASE_COURSES).slice(0, 4);
+    const combined = [
+      ...approvedCourses,
+      ...EMBEDDED_COURSES.filter((ec) => !approvedCourses.some((rc) => rc.id === ec.id)),
+    ];
+    return combined.slice(0, 4);
   }, [courses]);
 
   const handleDownloadApk = async () => {

@@ -25,7 +25,8 @@ import {
 import { ProtectedVideoPlayer } from '@/src/components/ui/ProtectedVideoPlayer';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { useToast } from '@/src/components/ui/Toast';
-import { GENERATED_IMAGES, SHOWCASE_COURSE_LESSONS } from '@/src/lib/constants';
+import { GENERATED_IMAGES } from '@/src/lib/constants';
+import { EMBEDDED_COURSE_LESSONS, isEmbeddedCourseId } from '@/src/lib/embeddedCourses';
 import { parseCourseMetaFromDescription } from '@/src/lib/courseMeta';
 import { resolveInlineMediaUrl } from '@/src/services/apiService';
 import { deleteSingleCourseLesson, listCourseLessons } from '@/src/services/firestoreService';
@@ -41,9 +42,10 @@ export function inferLessonTypeFromFilename(filename: string, url = ''): LessonC
 }
 
 function buildFallbackLessons(course: Course): CourseLesson[] {
-  const showcase = SHOWCASE_COURSE_LESSONS[course.id];
-  if (showcase && showcase.length > 0) return showcase;
+  const embedded = EMBEDDED_COURSE_LESSONS[course.id];
+  if (embedded && embedded.length > 0) return embedded;
 
+  const { cleanDescription } = parseCourseMetaFromDescription(course.description);
   const built: CourseLesson[] = [];
   let orderCounter = 1;
 
@@ -59,7 +61,7 @@ function buildFallbackLessons(course: Course): CourseLesson[] {
       altMediaUrl: '',
       filename: 'Course Preview',
       durationLabel: 'Preview',
-      notes: course.description,
+      notes: cleanDescription,
       isFreePreview: true,
       createdAt: null,
       updatedAt: null,
@@ -81,7 +83,7 @@ function buildFallbackLessons(course: Course): CourseLesson[] {
       altMediaUrl: '',
       filename: course.assetFilename,
       durationLabel: inferred === 'video' ? 'Main Lesson' : 'Studio Material',
-      notes: course.syllabusSummary || course.description,
+      notes: course.syllabusSummary || cleanDescription,
       isFreePreview: course.price === 0,
       createdAt: null,
       updatedAt: null,
@@ -106,7 +108,7 @@ function buildFallbackLessons(course: Course): CourseLesson[] {
         altMediaUrl: '',
         filename: '',
         durationLabel: 'Lesson Guide',
-        notes: `${part}\n\n${course.description}`,
+        notes: `${part}\n\n${cleanDescription}`,
         isFreePreview: idx === 0 && course.price === 0,
         createdAt: null,
         updatedAt: null,
@@ -125,7 +127,7 @@ function buildFallbackLessons(course: Course): CourseLesson[] {
         altMediaUrl: '',
         filename: '',
         durationLabel: 'Study Notes',
-        notes: `${part}\n\n${course.description}`,
+        notes: `${part}\n\n${cleanDescription}`,
         isFreePreview: course.price === 0,
         createdAt: null,
         updatedAt: null,
@@ -145,7 +147,7 @@ function buildFallbackLessons(course: Course): CourseLesson[] {
       altMediaUrl: '',
       filename: '',
       durationLabel: 'Overview',
-      notes: course.description,
+      notes: cleanDescription,
       isFreePreview: true,
       createdAt: null,
       updatedAt: null,
@@ -160,8 +162,8 @@ function buildCurriculumEntries(
   fetchedLessons: CourseLesson[],
   canAccessAll: boolean
 ): Array<CourseLesson & { lockedPlaceholder?: boolean }> {
-  if (SHOWCASE_COURSE_LESSONS[course.id]) {
-    return SHOWCASE_COURSE_LESSONS[course.id];
+  if (EMBEDDED_COURSE_LESSONS[course.id]) {
+    return EMBEDDED_COURSE_LESSONS[course.id];
   }
 
   if (canAccessAll) {
@@ -428,6 +430,7 @@ export function CourseClassroomModal({
   isEnrolled,
   isOwner,
   isAdmin,
+  isPlatformOwner = false,
   isDemo,
   viewerLabel,
   walletBalance,
@@ -442,6 +445,7 @@ export function CourseClassroomModal({
   isEnrolled: boolean;
   isOwner: boolean;
   isAdmin: boolean;
+  isPlatformOwner?: boolean;
   isDemo: boolean;
   viewerLabel?: string;
   walletBalance: number;
@@ -452,6 +456,7 @@ export function CourseClassroomModal({
   onManage: () => void;
   onReport: (reason: string, details: string) => Promise<void>;
 }) {
+  const canInspectCourseId = Boolean(isAdmin || isPlatformOwner);
   const [fetchedLessons, setFetchedLessons] = useState<CourseLesson[]>([]);
   const [loadingLessons, setLoadingLessons] = useState(true);
   const [activeLessonIndex, setActiveLessonIndex] = useState(0);
@@ -510,8 +515,8 @@ export function CourseClassroomModal({
   useEffect(() => {
     let active = true;
     setActiveLessonIndex(0);
-    if (course.id.startsWith('showcase-')) {
-      setFetchedLessons(SHOWCASE_COURSE_LESSONS[course.id] || []);
+    if (isEmbeddedCourseId(course.id)) {
+      setFetchedLessons(EMBEDDED_COURSE_LESSONS[course.id] || []);
       setLoadingLessons(false);
       return;
     }
@@ -565,16 +570,20 @@ export function CourseClassroomModal({
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
               <span className="text-[#5E5044]">Instructed by {course.creatorName}</span>
-              <span aria-hidden="true" className="text-[#847566]">·</span>
-              <button
-                type="button"
-                onClick={() => void copyToClipboard(course.id, 'Course ID')}
-                title="Click to copy Course ID for admin commands (/approvecourse, /suspendcourse, /deletecourse, /denycourse)"
-                className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#8C6239]/40 bg-[#F3EDE2] px-2 py-0.5 text-[11px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
-              >
-                {copiedText === course.id ? <Check className="h-3 w-3 text-[#4E5D42]" /> : <Copy className="h-3 w-3" />}
-                <span>ID: {course.id}</span>
-              </button>
+              {canInspectCourseId && (
+                <>
+                  <span aria-hidden="true" className="text-[#847566]">·</span>
+                  <button
+                    type="button"
+                    onClick={() => void copyToClipboard(course.id, 'Course ID')}
+                    title="Click to copy Course ID for admin commands (/approvecourse, /suspendcourse, /deletecourse, /denycourse)"
+                    className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#8C6239]/40 bg-[#F3EDE2] px-2 py-0.5 text-[11px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
+                  >
+                    {copiedText === course.id ? <Check className="h-3 w-3 text-[#4E5D42]" /> : <Copy className="h-3 w-3" />}
+                    <span>ID: {course.id}</span>
+                  </button>
+                </>
+              )}
               {approvedByFromDesc && (
                 <span className="inline-flex items-center rounded border border-[#4E5D42]/40 bg-[#F4F7F1] px-2 py-0.5 text-[11px] font-medium text-[#3F4D34]">
                   Approved by: {approvedByFromDesc}
@@ -643,23 +652,26 @@ export function CourseClassroomModal({
                       <h3 className="mt-0.5 truncate font-serif-display text-lg font-semibold text-[#231B15]">
                         {activeLesson.title}
                       </h3>
-                      {!activeLesson.lockedPlaceholder && (
+                      {!activeLesson.lockedPlaceholder &&
+                        (canInspectCourseId || ((isAdmin || isOwner) && !isEmbeddedCourseId(course.id))) && (
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void copyToClipboard(activeLesson.id, 'Lesson ID')}
-                            title="Click to copy Lesson ID for /deletelesson command"
-                            className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-0.5 text-[10px] text-[#5E5044] transition-colors hover:border-[#8C6239] hover:text-[#231B15]"
-                          >
-                            {copiedText === activeLesson.id ? (
-                              <Check className="h-3 w-3 text-[#4E5D42]" />
-                            ) : (
-                              <Copy className="h-3 w-3 text-[#8C6239]" />
-                            )}
-                            <span>Lesson ID: {activeLesson.id}</span>
-                          </button>
+                          {canInspectCourseId && (
+                            <button
+                              type="button"
+                              onClick={() => void copyToClipboard(activeLesson.id, 'Lesson ID')}
+                              title="Click to copy Lesson ID for /deletelesson command"
+                              className="font-mono-tabular inline-flex items-center gap-1 rounded border border-[#E2D8C8] bg-[#FFFDF9] px-2 py-0.5 text-[10px] text-[#5E5044] transition-colors hover:border-[#8C6239] hover:text-[#231B15]"
+                            >
+                              {copiedText === activeLesson.id ? (
+                                <Check className="h-3 w-3 text-[#4E5D42]" />
+                              ) : (
+                                <Copy className="h-3 w-3 text-[#8C6239]" />
+                              )}
+                              <span>Lesson ID: {activeLesson.id}</span>
+                            </button>
+                          )}
 
-                          {(isAdmin || isOwner) && !course.id.startsWith('showcase-') && (
+                          {(isAdmin || isOwner) && !isEmbeddedCourseId(course.id) && (
                             <button
                               type="button"
                               onClick={() => setDeletingLesson(activeLesson)}
@@ -903,7 +915,7 @@ export function CourseClassroomModal({
                           </span>
                         </div>
                         <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#231B15]">
-                          {activeLesson.notes || course.description}
+                          {activeLesson.notes || cleanDescription}
                         </p>
                       </div>
                     </div>
@@ -915,14 +927,16 @@ export function CourseClassroomModal({
               <div className="rounded-xl border border-[#E2D8C8] bg-[#FFFDF9] p-4">
                 <div className="flex items-center justify-between gap-2 border-b border-[#E2D8C8]/60 pb-2">
                   <h4 className="text-xs font-semibold text-[#8C6239]">About This Course</h4>
-                  <button
-                    type="button"
-                    onClick={() => void copyToClipboard(course.id, 'Course ID')}
-                    className="font-mono-tabular inline-flex items-center gap-1 rounded bg-[#F3EDE2] px-2 py-0.5 text-[10px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
-                  >
-                    {copiedText === course.id ? <Check className="h-3 w-3 text-[#4E5D42]" /> : <Copy className="h-3 w-3" />}
-                    <span>Course ID: {course.id}</span>
-                  </button>
+                  {canInspectCourseId && (
+                    <button
+                      type="button"
+                      onClick={() => void copyToClipboard(course.id, 'Course ID')}
+                      className="font-mono-tabular inline-flex items-center gap-1 rounded bg-[#F3EDE2] px-2 py-0.5 text-[10px] font-semibold text-[#8C6239] transition-colors hover:bg-[#EAE1D2]"
+                    >
+                      {copiedText === course.id ? <Check className="h-3 w-3 text-[#4E5D42]" /> : <Copy className="h-3 w-3" />}
+                      <span>Course ID: {course.id}</span>
+                    </button>
+                  )}
                 </div>
                 <p className="mt-2 text-sm leading-relaxed text-[#5E5044] whitespace-pre-line">{cleanDescription}</p>
                 {approvedByFromDesc && (
@@ -1125,7 +1139,9 @@ export function CourseClassroomModal({
         title="Delete Single Lesson"
         description={
           deletingLesson
-            ? `Permanently delete Lesson ${deletingLesson.order} ("${deletingLesson.title}")? Lesson ID: ${deletingLesson.id}. This deletes this lesson only.`
+            ? `Permanently delete Lesson ${deletingLesson.order} ("${deletingLesson.title}")?${
+                canInspectCourseId ? ` Lesson ID: ${deletingLesson.id}.` : ''
+              } This deletes this lesson only.`
             : ''
         }
         confirmLabel="Delete This Lesson"

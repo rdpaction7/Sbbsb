@@ -1606,6 +1606,7 @@ export function AdminConsolePage() {
           isEnrolled={true}
           isOwner={false}
           isAdmin={true}
+          isPlatformOwner={effectiveIsOwner}
           isDemo={false}
           viewerLabel={effectiveIsOwner ? 'owner' : 'admin'}
           walletBalance={0}

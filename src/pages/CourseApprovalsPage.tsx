@@ -77,7 +77,7 @@ function buildPageList(currentPage: number, totalPages: number): Array<number | 
 }
 
 export function CourseApprovalsPage() {
-  const { user, profile, wallet, isAdmin } = useAuth();
+  const { user, profile, wallet, isAdmin, isOwner } = useAuth();
   const { showToast } = useToast();
 
   const [serverVerified, setServerVerified] = useState<boolean | null>(null);
@@ -608,6 +608,7 @@ export function CourseApprovalsPage() {
           isEnrolled={true}
           isOwner={previewModal.course.creatorId === user?.uid}
           isAdmin={true}
+          isPlatformOwner={isOwner}
           isDemo={false}
           viewerLabel={profile?.displayName || user?.email || 'Admin'}
           walletBalance={wallet?.balance ?? 0}
