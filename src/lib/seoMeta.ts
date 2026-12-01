@@ -248,7 +248,7 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
     '@type': 'WebSite',
     '@id': `${SITE_ORIGIN}/#website`,
     name: SITE_NAME,
-    alternateName: ['Knackbit', 'Knack Bit'],
+    alternateName: ['KnackBit', 'knackbit.is-a.dev'],
     url: `${SITE_ORIGIN}/`,
     inLanguage: 'en',
     publisher: {
