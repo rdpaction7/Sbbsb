@@ -49,7 +49,7 @@ export function ProfilePage({ onNavigate, onOpenAuth }: ProfilePageProps) {
     return (
       <div className="mx-auto w-full max-w-4xl min-w-0 space-y-6 px-4 py-10 pb-24 sm:px-6 sm:py-14 sm:pb-12">
         <div className="rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-10 text-center">
-          <h1 className="font-serif-display text-3xl font-semibold text-[#231B15]">Your SkillSwap Profile</h1>
+          <h1 className="font-serif-display text-3xl font-semibold text-[#231B15]">Your KnackBit Profile</h1>
           <p className="mt-2 text-sm text-[#5E5044]">
             Sign in to customize your profile, persist your offered and wanted skills across devices, and manage notifications.
           </p>

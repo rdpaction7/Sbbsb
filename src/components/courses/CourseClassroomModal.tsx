@@ -708,7 +708,7 @@ export function CourseClassroomModal({
                         Lesson {activeLesson.order} is Locked
                       </h4>
                       <p className="mt-1 max-w-md text-sm text-[#5E5044]">
-                        Enroll in this course to stream Lesson {activeLesson.order} and all study guides directly inside SkillSwap.
+                        Enroll in this course to stream Lesson {activeLesson.order} and all study guides directly inside KnackBit.
                       </p>
                       {course.status === 'approved' && (
                         <button
@@ -1012,7 +1012,7 @@ export function CourseClassroomModal({
                   <span>Protected In-Website Learning</span>
                 </div>
                 <p className="mt-1 leading-relaxed">
-                  All course videos, guides, and visual plates stream directly inside SkillSwap without file downloads.
+                  All course videos, guides, and visual plates stream directly inside KnackBit without file downloads.
                 </p>
               </div>
             </aside>

@@ -24,7 +24,7 @@ export function Footer({ onNavigate, onOpenDisplaySettings, onOpenApkPopup, isAd
     setDownloadingApk(true);
     try {
       await downloadSkillSwapApk();
-      showToast('Starting SkillSwap Android APK download...', 'success');
+      showToast('Starting KnackBit Android APK download...', 'success');
     } catch {
       showToast('Could not start APK download. Please try again.', 'error');
     } finally {
@@ -36,9 +36,9 @@ export function Footer({ onNavigate, onOpenDisplaySettings, onOpenApkPopup, isAd
     <footer className="mt-16 border-t border-[#E2D8C8] bg-[#F3EDE2]/45 pb-20 md:pb-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
         <div className="flex flex-wrap items-center gap-2 text-sm text-[#5E5044]">
-          <span className="font-serif-display text-base font-semibold text-[#231B15]">SkillSwap</span>
+          <span className="font-serif-display text-base font-semibold text-[#231B15]">KnackBit</span>
           <span aria-hidden="true">·</span>
-          <span>skillswap.is-a.dev</span>
+          <span>knackbit.is-a.dev</span>
           <span aria-hidden="true">·</span>
           <span>&copy; 2026</span>
         </div>

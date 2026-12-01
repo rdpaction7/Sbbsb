@@ -80,7 +80,7 @@ export function CreditPopup({ open, onClose }: CreditPopupProps) {
               transition={{ duration: 0.35, delay: 0.16, ease: 'easeOut' }}
               className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-[#8C6239]"
             >
-              SkillSwap Credits
+              KnackBit Credits
             </motion.p>
 
             <motion.h2
@@ -106,7 +106,7 @@ export function CreditPopup({ open, onClose }: CreditPopupProps) {
               transition={{ duration: 0.38, delay: 0.36, ease: 'easeOut' }}
               className="mt-3 text-sm text-[#5E5044]"
             >
-              Thank you for visiting SkillSwap!
+              Thank you for visiting KnackBit!
             </motion.p>
 
             <motion.button

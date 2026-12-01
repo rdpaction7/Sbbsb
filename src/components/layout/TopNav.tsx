@@ -62,14 +62,14 @@ export function TopNav({
         >
           <img
             src="/assets/aistudio/IMG_20261119_191512_b466a815.jpg"
-            alt="SkillSwap Logo"
+            alt="KnackBit Logo"
             width={36}
             height={36}
             decoding="async"
             className="h-9 w-9 shrink-0 rounded-full border border-[#E2D8C8] object-cover shadow-xs"
           />
           <span className="font-serif-display text-xl font-semibold tracking-tight text-[#231B15]">
-            SkillSwap
+            KnackBit
           </span>
         </a>
 
@@ -171,7 +171,7 @@ export function TopNav({
               onClick={onOpenAuth}
               className="shrink-0 whitespace-nowrap rounded-lg bg-[#231B15] px-4 py-2 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] focus-visible:outline-2 focus-visible:outline-[#8C6239]"
             >
-              Join SkillSwap
+              Join KnackBit
             </button>
           )}
         </div>

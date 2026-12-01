@@ -72,7 +72,7 @@ const LegalPage = lazy(() =>
 function PageFallback() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-16 text-center text-sm text-[#5E5044]">
-      Loading SkillSwap view...
+      Loading KnackBit view...
     </div>
   );
 }

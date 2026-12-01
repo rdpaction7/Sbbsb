@@ -36,7 +36,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           throw new Error('Password must be at least 6 characters.');
         }
         await signUpWithEmail(email, password, displayName);
-        showToast('Welcome to SkillSwap. Your account and 10 SkillCoin bonus are ready.', 'success');
+        showToast('Welcome to KnackBit. Your account and 10 SkillCoin bonus are ready.', 'success');
         onClose();
       } else if (tab === 'signin') {
         await signInWithEmail(email, password);
@@ -91,7 +91,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         <div className="flex items-center gap-3 pr-8">
           <img
             src="/assets/aistudio/IMG_20261119_191512_b466a815.jpg"
-            alt="SkillSwap Logo"
+            alt="KnackBit Logo"
             width={44}
             height={44}
             decoding="async"
@@ -99,7 +99,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           />
           <div>
             <h2 id="auth-modal-title" className="font-serif-display text-2xl font-semibold text-[#231B15]">
-              {tab === 'signup' ? 'Join SkillSwap' : tab === 'reset' ? 'Reset Password' : 'Sign in to SkillSwap'}
+              {tab === 'signup' ? 'Join KnackBit' : tab === 'reset' ? 'Reset Password' : 'Sign in to KnackBit'}
             </h2>
           </div>
         </div>

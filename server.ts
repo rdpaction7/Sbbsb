@@ -2996,8 +2996,8 @@ async function startServer() {
         `<meta name="twitter:image:alt" content="${escapeHtmlAttr(seo.ogImageAlt)}" />`
       )
       .replace(
-        /<script id="skillswap-ld-json" type="application\/ld\+json">[\s\S]*?<\/script>/i,
-        `<script id="skillswap-ld-json" type="application/ld+json">${ldJson}</script>`
+        /<script id="knackbit-ld-json" type="application\/ld\+json">[\s\S]*?<\/script>/i,
+        `<script id="knackbit-ld-json" type="application/ld+json">${ldJson}</script>`
       );
 
     if (seo.indexable) {

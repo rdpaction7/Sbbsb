@@ -41,7 +41,7 @@ export function LandingPage({
     setDownloadingApk(true);
     try {
       await downloadSkillSwapApk();
-      showToast('Starting SkillSwap Android APK download...', 'success');
+      showToast('Starting KnackBit Android APK download...', 'success');
     } catch {
       showToast('Could not start APK download. Please try again.', 'error');
     } finally {
@@ -124,7 +124,7 @@ export function LandingPage({
         <div className="overflow-hidden rounded-2xl border border-[#E2D8C8] bg-[#F3EDE2] lg:col-span-6">
           <img
             src={GENERATED_IMAGES.heroAtelier}
-            alt="Creators and learners collaborating around a sunlit travertine table in the SkillSwap studio"
+            alt="Creators and learners collaborating around a sunlit travertine table in the KnackBit studio"
             width={1200}
             height={670}
             referrerPolicy="no-referrer"
@@ -187,7 +187,7 @@ export function LandingPage({
               <div className="aspect-[4/3] w-full overflow-hidden bg-[#F3EDE2]">
                 <img
                   src={course.thumbnailUrl || GENERATED_IMAGES.designCraft}
-                  alt={`${course.title} — ${course.category} course on SkillSwap`}
+                  alt={`${course.title} — ${course.category} course on KnackBit`}
                   width={960}
                   height={717}
                   referrerPolicy="no-referrer"
@@ -285,7 +285,7 @@ export function LandingPage({
                 <div className="flex items-center gap-3.5">
                   <img
                     src={m.avatarUrl}
-                    alt={`${m.displayName}, ${m.location || 'SkillSwap'} mentor`}
+                    alt={`${m.displayName}, ${m.location || 'KnackBit'} mentor`}
                     width={44}
                     height={44}
                     referrerPolicy="no-referrer"

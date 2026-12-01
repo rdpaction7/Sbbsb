@@ -133,7 +133,7 @@ export async function downloadSkillSwapApk(): Promise<{ proxied: true }> {
     const ct = (probe.headers.get('content-type') || '').toLowerCase();
 
     if (!probe.ok || ct.includes('text/html')) {
-      throw new Error('SkillSwap Android APK package is temporarily unavailable.');
+      throw new Error('KnackBit Android APK package is temporarily unavailable.');
     }
 
     triggerInvisibleIframeDownload(proxyUrl);

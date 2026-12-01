@@ -1058,7 +1058,7 @@ function CourseCreatorModal({
         setPreviewVideoUrl(result.url);
         setPreviewVideoName(result.filename);
       }
-      showToast(`Uploaded "${result.filename}" to SkillSwap Storage.`, 'success');
+      showToast(`Uploaded "${result.filename}" to KnackBit Storage.`, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Upload failed.';
       setUploadError(msg);
@@ -1298,7 +1298,7 @@ function CourseCreatorModal({
           </div>
         )}
         <p className="mt-1 pr-6 text-xs leading-relaxed text-[#5E5044]">
-          Build structured lessons (Lesson 1, Lesson 2, ...) that stream directly inside SkillSwap with protected playback—no file downloads needed.
+          Build structured lessons (Lesson 1, Lesson 2, ...) that stream directly inside KnackBit with protected playback—no file downloads needed.
         </p>
 
         {requiresChangeApproval && (
@@ -1314,7 +1314,7 @@ function CourseCreatorModal({
 
         {storageReady === false && (
           <div className="mt-3 rounded-lg border border-[#8C6239]/30 bg-[#F3EDE2] px-3.5 py-2.5 text-xs text-[#5E5044]">
-            SkillSwap Cloud Media Storage is currently initializing. You can write text lessons now or retry media uploads shortly.
+            KnackBit Cloud Media Storage is currently initializing. You can write text lessons now or retry media uploads shortly.
           </div>
         )}
 
@@ -1509,7 +1509,7 @@ function CourseCreatorModal({
                   Course Lessons ({lessons.length})
                 </p>
                 <p className="text-[11px] text-[#5E5044]">
-                  Add Lesson 1, Lesson 2, and beyond. Everything renders natively inside your SkillSwap classroom.
+                  Add Lesson 1, Lesson 2, and beyond. Everything renders natively inside your KnackBit classroom.
                 </p>
               </div>
               <button
