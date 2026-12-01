@@ -2842,31 +2842,31 @@ async function startServer() {
   // ---------------------------------------------------------------------------
   // First-Party Android APK Proxy (Masks external host in browser URL bar)
   // ---------------------------------------------------------------------------
-  const SKILLSWAP_APK_SOURCE_URL =
-    'https://github.com/rdpaction7/Skillswpa/releases/download/V200/skillswap.apk';
+  const KNACKBIT_APK_SOURCE_URL =
+    'https://github.com/rdpaction7/Skillswpa/releases/download/V200/knackbit.apk';
 
   const handleApkDownload = async (req: Request, res: Response) => {
     if (req.method === 'HEAD') {
       try {
-        let probe = await fetch(SKILLSWAP_APK_SOURCE_URL, {
+        let probe = await fetch(KNACKBIT_APK_SOURCE_URL, {
           method: 'HEAD',
           redirect: 'follow',
-          headers: { 'User-Agent': 'SkillSwap-App-Downloader' },
+          headers: { 'User-Agent': 'KnackBit-App-Downloader' },
         });
         if (probe.status === 405 || probe.status === 501) {
-          probe = await fetch(SKILLSWAP_APK_SOURCE_URL, {
+          probe = await fetch(KNACKBIT_APK_SOURCE_URL, {
             method: 'GET',
             redirect: 'follow',
-            headers: { 'User-Agent': 'SkillSwap-App-Downloader', Range: 'bytes=0-0' },
+            headers: { 'User-Agent': 'KnackBit-App-Downloader', Range: 'bytes=0-0' },
           });
         }
         if (!probe.ok) {
           return res.status(502).end();
         }
         res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-        res.setHeader('Content-Disposition', 'attachment; filename="KnackBit.apk"');
+        res.setHeader('Content-Disposition', 'attachment; filename="knackbit.apk"');
         res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         const len = probe.headers.get('content-length');
         if (len) res.setHeader('Content-Length', len);
         return res.status(200).end();
@@ -2876,16 +2876,16 @@ async function startServer() {
     }
 
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="KnackBit.apk"');
+    res.setHeader('Content-Disposition', 'attachment; filename="knackbit.apk"');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
 
     try {
-      const upstreamRes = await fetch(SKILLSWAP_APK_SOURCE_URL, {
+      const upstreamRes = await fetch(KNACKBIT_APK_SOURCE_URL, {
         method: 'GET',
         redirect: 'follow',
         headers: {
-          'User-Agent': 'SkillSwap-App-Downloader',
+          'User-Agent': 'KnackBit-App-Downloader',
         },
       });
       if (!upstreamRes.ok || !upstreamRes.body) {

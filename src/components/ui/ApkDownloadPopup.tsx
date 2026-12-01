@@ -102,7 +102,7 @@ export function ApkDownloadPopup({ open, onClose }: ApkDownloadPopupProps) {
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#5E5044]">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#4E5D42]" />
               <span>
-                Direct download (<span className="font-mono-tabular font-medium text-[#231B15]">KnackBit.apk</span>) · You stay on KnackBit
+                Direct download (<span className="font-mono-tabular font-medium text-[#231B15]">knackbit.apk</span>) · You stay on KnackBit
               </span>
             </div>
 

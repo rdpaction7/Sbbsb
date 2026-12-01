@@ -99,7 +99,6 @@ jobs:
             ./gradlew assembleDebug --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk ../knackbit.apk
           fi
-          cp ../knackbit.apk ../skillswap.apk
 
       - name: Print APK Signing SHA-1 & Package Info
         run: |
@@ -124,8 +123,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag != '' && github.event.inputs.release_tag || github.ref_name }}
-          files: |
-            knackbit.apk
-            skillswap.apk
+          files: knackbit.apk
           overwrite_files: true
           generate_release_notes: true
