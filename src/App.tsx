@@ -33,7 +33,7 @@ import {
   listApprovedCourses,
   subscribeToBroadcasts,
 } from '@/src/services/firestoreService';
-import { registerSkillSwapConfig } from '@/src/lib/appConfig';
+import { registerPrivateCourseConfig, registerSkillSwapConfig } from '@/src/lib/appConfig';
 import type { Course, PlatformBroadcast } from '@/src/types';
 
 const AuthModal = lazy(() => import('@/src/pages/AuthModal').then((m) => ({ default: m.AuthModal })));
@@ -88,6 +88,27 @@ export const SKILLSWAP_CONFIG_PLACEHOLDERS = {
 } as const;
 
 registerSkillSwapConfig(SKILLSWAP_CONFIG_PLACEHOLDERS);
+
+// Replace these placeholders in App.tsx for KnackBit's Private Course Files & Public Thumbnails setup:
+// - Keep SKILLSWAP_CONFIG_PLACEHOLDERS above untouched
+// - Public course thumbnails & names go into `thumbnailsRepo` ('Skillswpa')
+// - Private course ZIPs, PDFs & videos go into `privateCourseRepo` using GitHub Releases (`course-<id>`)
+// - Configure the actual GitHub PAT secret as `GITHUB_TOKEN` in Vercel Environment Variables (never expose a live PAT in frontend JS)
+export const KNACKBIT_PRIVATE_COURSE_PLACEHOLDERS = {
+  githubOwner: 'rdpaction7',
+  thumbnailsRepo: 'Skillswpa',
+  thumbnailsBranch: 'main',
+  thumbnailsFolder: 'thumbnails',
+  privateCourseRepo: 'YOUR_PRIVATE_COURSE_REPO',
+  releaseTagPrefix: 'course-',
+  vercelApiBaseUrl: '',
+  vercelTokenEnvName: 'GITHUB_TOKEN',
+  githubPatPlaceholder: 'YOUR_GITHUB_TOKEN',
+  firebaseProjectId: 'skillswap-80174',
+  firestoreDatabaseId: 'ai-studio-remixuntitled-0d0760a3-b643-46f1-8338-81d53b6611b0',
+} as const;
+
+registerPrivateCourseConfig(KNACKBIT_PRIVATE_COURSE_PLACEHOLDERS);
 
 function SkillSwapShell() {
   const {

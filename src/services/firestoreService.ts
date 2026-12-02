@@ -418,6 +418,7 @@ export async function listApprovedCourses(currentUid?: string): Promise<Course[]
 
 export async function createOrUpdateCourse(params: {
   courseId?: string;
+  isNew?: boolean;
   creatorId: string;
   creatorName: string;
   title: string;
@@ -433,12 +434,13 @@ export async function createOrUpdateCourse(params: {
   status: CourseStatus;
 }): Promise<string> {
   const firestore = requireDb();
+  const isCreate = !params.courseId || Boolean(params.isNew);
   const id = params.courseId || makeId('course');
   const clampedPrice = Math.max(0, Math.min(SKILLCOIN_RULES.MAX_COURSE_PRICE, Math.round(params.price)));
   const formattedDescription = formatCourseDescriptionWithMeta(params.description, id);
 
   try {
-    if (!params.courseId) {
+    if (isCreate) {
       await setDoc(doc(firestore, 'courses', id), {
         id,
         creatorId: params.creatorId,
@@ -478,7 +480,7 @@ export async function createOrUpdateCourse(params: {
     }
     return id;
   } catch (error) {
-    handleFirestoreError(error, params.courseId ? OperationType.UPDATE : OperationType.CREATE, `courses/${id}`);
+    handleFirestoreError(error, isCreate ? OperationType.CREATE : OperationType.UPDATE, `courses/${id}`);
   }
 }
 

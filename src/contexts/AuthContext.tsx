@@ -19,6 +19,7 @@ import { SocialLogin } from '@capgo/capacitor-social-login';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, formatFirestoreErrorMessage, testFirestoreConnection } from '@/src/lib/firebase';
 import { OWNER_EMAIL } from '@/src/lib/constants';
+import { SITE_ORIGIN } from '@/src/lib/seoMeta';
 import { getAdminStatus } from '@/src/services/apiService';
 import {
   ensureUserInitialized,
@@ -270,7 +271,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [signInWithNativeCredential]);
 
   const signInWithChromeCustomTab = async () => {
-    const authBridgeUrl = 'https://skillswappage.vercel.app/?nativeGoogleAuth=1';
+    const authBridgeUrl = `${SITE_ORIGIN}/?nativeGoogleAuth=1`;
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;

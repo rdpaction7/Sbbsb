@@ -16,6 +16,15 @@ import {
   getSeoForPath,
   isPrivateNoindexPath,
 } from './src/lib/seoMeta.ts';
+import {
+  handleCourseFilesDelete,
+  handleCourseFilesDownload,
+  handleCourseFilesList,
+  handleCourseFilesReplace,
+  handleCourseFilesStatus,
+  handleCourseFilesUpload,
+  handleCourseThumbnailUpload,
+} from './api/course-files/_lib.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -450,6 +459,72 @@ class AdminCmdError extends Error {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+
+  async function forwardToWebCourseFilesHandler(
+    webHandler: (request: globalThis.Request) => Promise<globalThis.Response>,
+    req: Request,
+    res: Response
+  ) {
+    try {
+      const origin = `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+      const fullUrl = new URL(req.originalUrl, origin).toString();
+      const reqHeaders = new Headers();
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (typeof v === 'string') reqHeaders.set(k, v);
+        else if (Array.isArray(v)) reqHeaders.set(k, v.join(', '));
+      }
+
+      let bodyBytes: Uint8Array | undefined;
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+        bodyBytes = await new Promise<Uint8Array>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          let total = 0;
+          const maxBytes = 100 * 1024 * 1024;
+          req.on('data', (chunk: Buffer) => {
+            total += chunk.length;
+            if (total > maxBytes) {
+              reject(new Error('File payload exceeds 100 MB limit.'));
+              req.destroy();
+              return;
+            }
+            chunks.push(chunk);
+          });
+          req.on('end', () => resolve(new Uint8Array(Buffer.concat(chunks))));
+          req.on('error', reject);
+        });
+      }
+
+      const webReq = new globalThis.Request(fullUrl, {
+        method: req.method,
+        headers: reqHeaders,
+        body: bodyBytes ? (bodyBytes as unknown as BodyInit) : undefined,
+      });
+
+      const webRes = await webHandler(webReq);
+      res.status(webRes.status);
+      webRes.headers.forEach((value, key) => {
+        res.setHeader(key, value);
+      });
+      if (!webRes.body) {
+        return res.end();
+      }
+      const arrBuf = await webRes.arrayBuffer();
+      return res.send(Buffer.from(arrBuf));
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Private course files endpoint error.',
+      });
+    }
+  }
+
+  app.all('/api/course-files/status', (req, res) => void forwardToWebCourseFilesHandler(handleCourseFilesStatus, req, res));
+  app.all('/api/course-files/list', (req, res) => void forwardToWebCourseFilesHandler(handleCourseFilesList, req, res));
+  app.all('/api/course-files/upload', (req, res) => void forwardToWebCourseFilesHandler(handleCourseFilesUpload, req, res));
+  app.all('/api/course-files/replace', (req, res) => void forwardToWebCourseFilesHandler(handleCourseFilesReplace, req, res));
+  app.all('/api/course-files/delete', (req, res) => void forwardToWebCourseFilesHandler(handleCourseFilesDelete, req, res));
+  app.all('/api/course-files/download', (req, res) => void forwardToWebCourseFilesHandler(handleCourseFilesDownload, req, res));
+  app.all('/api/course-files/thumbnail', (req, res) => void forwardToWebCourseFilesHandler(handleCourseThumbnailUpload, req, res));
+
   app.use('/api', (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');

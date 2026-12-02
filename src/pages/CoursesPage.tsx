@@ -21,6 +21,7 @@ import {
   CourseClassroomModal,
   inferLessonTypeFromFilename,
 } from '@/src/components/courses/CourseClassroomModal';
+import { CourseFilesManager } from '@/src/components/courses/CourseFilesManager';
 import {
   DEFAULT_CATEGORIES,
   GENERATED_IMAGES,
@@ -32,6 +33,10 @@ import {
   getStorageStatus,
   uploadMediaWithProgress,
 } from '@/src/services/apiService';
+import {
+  CourseFilesApiError,
+  uploadThumbnailToSkillswpa,
+} from '@/src/services/courseFilesService';
 import {
   adminSetCourseStatus,
   claimCreatorViewMilestone,
@@ -45,6 +50,7 @@ import {
   listCourseLessons,
   listCreatorCourseChangeRequests,
   listUserEnrollments,
+  makeId,
   recordUniqueCourseView,
   submitCourseChangeRequest,
   syncCourseLessons,
@@ -859,6 +865,7 @@ export function CoursesPage({
             onClearInitialCourse?.();
           }}
           onEnroll={() => void handleEnrollOrPurchase(selectedCourse)}
+          onOpenAuth={onOpenAuth}
           onManage={() => {
             setEditingCourse(selectedCourse);
             setSelectedCourse(null);
@@ -1003,6 +1010,7 @@ function CourseCreatorModal({
   onSaved: () => Promise<void>;
 }) {
   const { showToast } = useToast();
+  const [stableCourseId] = useState(() => initial?.id || makeId('course'));
 
   const isEditingApprovedCourse = Boolean(initial && initial.status === 'approved');
   const requiresChangeApproval = Boolean(isEditingApprovedCourse && !isOwner);
@@ -1135,15 +1143,30 @@ function CourseCreatorModal({
     setUploadingTarget(slot);
     setUploadPct(2);
     try {
-      const result = await uploadMediaWithProgress(file, setUploadPct);
       if (slot === 'thumbnail') {
-        setThumbnailUrl(result.url);
-        setThumbnailName(result.filename);
+        let thumbResult: { url: string; filename: string } | null = null;
+        try {
+          thumbResult = await uploadThumbnailToSkillswpa(stableCourseId, file, setUploadPct);
+        } catch (thumbErr) {
+          const canFallback =
+            thumbErr instanceof CourseFilesApiError &&
+            (thumbErr.code === 'STORAGE_NOT_CONFIGURED' ||
+              thumbErr.status === 404 ||
+              thumbErr.status === 405 ||
+              thumbErr.status === 503);
+          if (!canFallback) throw thumbErr;
+          const fallback = await uploadMediaWithProgress(file, setUploadPct);
+          thumbResult = { url: fallback.url, filename: fallback.filename };
+        }
+        setThumbnailUrl(thumbResult.url);
+        setThumbnailName(thumbResult.filename);
+        showToast(`Uploaded cover "${thumbResult.filename}" to Skillswpa repository.`, 'success');
       } else {
+        const result = await uploadMediaWithProgress(file, setUploadPct);
         setPreviewVideoUrl(result.url);
         setPreviewVideoName(result.filename);
+        showToast(`Uploaded "${result.filename}" to KnackBit Storage.`, 'success');
       }
-      showToast(`Uploaded "${result.filename}" to KnackBit Storage.`, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Upload failed.';
       setUploadError(msg);
@@ -1307,7 +1330,8 @@ function CourseCreatorModal({
       const status: CourseStatus = saveAsDraft ? 'draft' : keepApproved ? 'approved' : 'pending';
 
       const courseId = await createOrUpdateCourse({
-        courseId: initial?.id,
+        courseId: stableCourseId,
+        isNew: !initial?.id,
         creatorId,
         creatorName,
         title,
@@ -1585,6 +1609,17 @@ function CourseCreatorModal({
               )}
             </div>
           </div>
+
+          {/* Private Course Release Files (ZIPs, PDFs, Videos) */}
+          <CourseFilesManager
+            courseId={stableCourseId}
+            courseTitle={title}
+            coursePrice={price}
+            courseStatus={initial?.status || 'draft'}
+            mode="creator"
+            canManage={true}
+            canDownload={true}
+          />
 
           {/* Multi-Lesson Classroom Curriculum Builder */}
           <div className="space-y-3.5 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] p-4">

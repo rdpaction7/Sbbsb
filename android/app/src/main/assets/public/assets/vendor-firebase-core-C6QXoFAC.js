@@ -1,0 +1,1 @@
+import{b as e}from"./vendor-firebase-auth-Bv2226rj.js";e(`firebase`,`13.3.0`,`app`);

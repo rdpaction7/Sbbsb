@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { ProtectedVideoPlayer } from '@/src/components/ui/ProtectedVideoPlayer';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
+import { CourseFilesManager } from '@/src/components/courses/CourseFilesManager';
 import { useToast } from '@/src/components/ui/Toast';
 import { GENERATED_IMAGES } from '@/src/lib/constants';
 import { EMBEDDED_COURSE_LESSONS, isEmbeddedCourseId } from '@/src/lib/embeddedCourses';
@@ -439,6 +440,7 @@ export function CourseClassroomModal({
   onClose,
   onEnroll,
   onManage,
+  onOpenAuth,
   onReport,
 }: {
   course: Course;
@@ -454,6 +456,7 @@ export function CourseClassroomModal({
   onClose: () => void;
   onEnroll: () => void;
   onManage: () => void;
+  onOpenAuth?: () => void;
   onReport: (reason: string, details: string) => Promise<void>;
 }) {
   const canInspectCourseId = Boolean(isAdmin || isPlatformOwner);
@@ -947,6 +950,22 @@ export function CourseClassroomModal({
                   </p>
                 )}
               </div>
+
+              {/* Private Course Release Files (Protected Downloads for Purchasers & Creators) */}
+              {!isEmbeddedCourseId(course.id) && (
+                <CourseFilesManager
+                  courseId={course.id}
+                  courseTitle={course.title}
+                  coursePrice={course.price}
+                  courseStatus={course.status}
+                  mode="classroom"
+                  canManage={isOwner || isAdmin || isPlatformOwner}
+                  canDownload={isEnrolled || isOwner || isAdmin || isPlatformOwner}
+                  isDemo={isDemo}
+                  onEnroll={onEnroll}
+                  onOpenAuth={onOpenAuth}
+                />
+              )}
             </div>
 
             {/* RIGHT: Lesson 1, Lesson 2, ... Curriculum List */}
