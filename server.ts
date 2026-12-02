@@ -2941,6 +2941,10 @@ async function startServer() {
   app.get('/robots.txt', serveStaticSeoFile('robots.txt', 'text/plain; charset=utf-8'));
   app.get('/sitemap.xml', serveStaticSeoFile('sitemap.xml', 'application/xml; charset=utf-8'));
   app.get('/favicon.png', serveStaticSeoFile('favicon.png', 'image/png'));
+  app.get('/favicon-48x48.png', serveStaticSeoFile('favicon-48x48.png', 'image/png'));
+  app.get('/favicon-192x192.png', serveStaticSeoFile('favicon-192x192.png', 'image/png'));
+  app.get('/apple-touch-icon.png', serveStaticSeoFile('apple-touch-icon.png', 'image/png'));
+  app.get('/favicon.ico', serveStaticSeoFile('favicon.ico', 'image/x-icon'));
 
   const escapeHtmlAttr = (val: string) =>
     val

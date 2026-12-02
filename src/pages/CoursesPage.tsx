@@ -104,6 +104,7 @@ export function CoursesPage({
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
   const [sortBy, setSortBy] = useState<'popular' | 'price-asc' | 'price-desc'>('popular');
+  const [visibleCount, setVisibleCount] = useState(24);
 
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(initialSelectedCourse || null);
   const [previewPendingCourse, setPreviewPendingCourse] = useState<Course | null>(null);
@@ -179,6 +180,10 @@ export function CoursesPage({
       setSelectedCourse(initialSelectedCourse);
     }
   }, [initialSelectedCourse]);
+
+  useEffect(() => {
+    setVisibleCount(24);
+  }, [search, categoryFilter, priceFilter, sortBy]);
 
   const enrolledCourseIds = new Set([...enrollments.map((e) => e.courseId), ...embeddedEnrolledIds]);
   const combinedCourses = [
@@ -457,8 +462,24 @@ export function CoursesPage({
             <p className="mt-1 text-sm text-[#5E5044]">Try broadening your search or category filter.</p>
           </div>
         ) : (
-          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {marketplaceCourses.map((course) => {
+          <div className="mt-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5E5044]">
+              <span className="font-mono-tabular">
+                Showing {Math.min(visibleCount, marketplaceCourses.length)} of {marketplaceCourses.length} courses
+              </span>
+              {marketplaceCourses.length > visibleCount && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(marketplaceCourses.length)}
+                  className="font-medium text-[#8C6239] underline decoration-[#8C6239]/40 underline-offset-4 hover:text-[#231B15]"
+                >
+                  Show all {marketplaceCourses.length}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {marketplaceCourses.slice(0, visibleCount).map((course) => {
               const enrolled = enrolledCourseIds.has(course.id);
               const isOwnerUser = user?.uid === course.creatorId;
               const { cleanDescription, approvedByFromDesc } = parseCourseMetaFromDescription(course.description);
@@ -611,6 +632,26 @@ export function CoursesPage({
                 </article>
               );
             })}
+            </div>
+
+            {marketplaceCourses.length > visibleCount && (
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + 24)}
+                  className="min-h-[42px] rounded-lg border border-[#E2D8C8] bg-[#FFFDF9] px-5 py-2 text-xs font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2]"
+                >
+                  Load {Math.min(24, marketplaceCourses.length - visibleCount)} more courses
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(marketplaceCourses.length)}
+                  className="min-h-[42px] rounded-lg bg-[#231B15] px-5 py-2 text-xs font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25]"
+                >
+                  Show all ({marketplaceCourses.length})
+                </button>
+              </div>
+            )}
           </div>
         )
       ) : tab === 'enrolled' ? (
