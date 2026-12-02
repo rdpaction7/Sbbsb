@@ -79,7 +79,7 @@ function PageFallback() {
 
 // Replace these 4 placeholders with your test/school credentials in code (optionally add your Render server URL if main site is on Vercel):
 export const SKILLSWAP_CONFIG_PLACEHOLDERS = {
-  githubPatToken: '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',
+  githubPatToken: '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',
   githubUsername: 'rdpaction7',
   firebaseToken: 'AIzaSyCsh0Osh5rP_Pf65LjxD8Upg2oimc3edD4',
   githubRepoId: 'Skillswpa',
@@ -99,11 +99,11 @@ export const KNACKBIT_PRIVATE_COURSE_PLACEHOLDERS = {
   thumbnailsRepo: 'Skillswpa',
   thumbnailsBranch: 'main',
   thumbnailsFolder: 'thumbnails',
-  privateCourseRepo: 'YOUR_PRIVATE_COURSE_REPO',
+  privateCourseRepo: 'course',
   releaseTagPrefix: 'course-',
   vercelApiBaseUrl: '',
   vercelTokenEnvName: 'GITHUB_TOKEN',
-  githubPatPlaceholder: 'YOUR_GITHUB_TOKEN',
+  githubPatPlaceholder: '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',
   firebaseProjectId: 'skillswap-80174',
   firestoreDatabaseId: 'ai-studio-remixuntitled-0d0760a3-b643-46f1-8338-81d53b6611b0',
 } as const;
