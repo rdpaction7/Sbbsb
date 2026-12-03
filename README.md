@@ -1,16 +1,22 @@
-# SkillSwap
+# KnackBit
 
-A warm editorial community platform for discovering skills, proposing free peer-to-peer skill swaps, publishing courses, earning SkillCoins, messaging privately, and administering platform moderation.
+**Official URL:** [https://knackbit.is-a.dev/](https://knackbit.is-a.dev/)
+
+KnackBit is a peer-to-peer skill exchange community and online course marketplace where members trade skills directly at zero cost, browse 100+ free open courses, publish structured classes, earn SkillCoins, and collaborate via direct messaging.
 
 ## Architecture Overview
-- **Frontend**: React 19, Vite, Tailwind CSS v4 (warm cream/beige palette, Playfair Display + Plus Jakarta Sans + JetBrains Mono).
-- **Authentication**: Firebase Auth (Email/Password + Google Sign-In) initialized independently from Firestore reachability.
-- **Database & Security**: Cloud Firestore (`ai-studio-10870b1d-58b3-4ddf-82dd-243fe4bda6b7`) protected by hardened `firestore.rules` and atomic `runTransaction` workflows.
-- **Trusted Backend (`server.ts`)**: Express server on port 3000 providing:
-  - Verified Admin Console commands (`/List`, `/Givem #user #amount`, `/Takem #user #amount`, `/Givem #me #amount`, `/Takem #me #amount`) with immutable `adminAuditLogs`.
-  - Render + GitHub Releases course media upload proxy (`/api/upload/render`) targeting `https://zmoon-bot.onrender.com` (no Cloudinary).
-  - Server-side GitHub Repository Uploader (`/api/github/*`) using OAuth or server-side `GITHUB_TOKEN`.
-  - Rewarded-Ad SSV verification check (`/api/rewards/ad-verify`).
+
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, Motion (`Playfair Display`, `Plus Jakarta Sans`, `JetBrains Mono`).
+- **Authentication & Database**: Firebase Auth (Email/Password + Google Sign-In) and Cloud Firestore (`skillswap-80174` / database `ai-studio-remixuntitled-0d0760a3-b643-46f1-8338-81d53b6611b0`) secured by `firestore.rules`.
+- **Android App Wrapper**: Capacitor (`@capacitor/android`, `@capgo/capacitor-social-login`) using the native Google Sign-In bridge (`?nativeGoogleAuth=1`).
+- **Serverless & Express Backend (`api/` & `server.ts`)**:
+  - Private course archive management (`/api/course-files/*`) storing ZIPs, PDFs, and course videos in private GitHub Releases via server-side `GITHUB_TOKEN`, gated behind Firebase token and Firestore enrollment checks.
+  - Course thumbnail uploads to the public thumbnails repository (`Skillswpa`).
+  - APK download proxy (`/api/download/apk`) and Admin Console commands (`/List`, `/Givem`, `/Takem`, course moderation).
+- **SEO & Domain Verification**:
+  - Consolidated JSON-LD (`Organization`, `WebSite`, `WebPage`) in `index.html`, plus route-specific canonical HTML shells pre-rendered at build time (`/`, `/courses`, `/discover`, `/privacy`, `/terms`) and dynamic SPA meta syncing via `src/lib/seo.ts`.
+  - Crawler rules in `public/robots.txt`, `public/sitemap.xml`, and `X-Robots-Tag` headers in `vercel.json` and `server.ts` for private workspace and API routes.
+  - Zoho domain ownership verification file served at `/zohoverify/verifyforzoho.html`.
 
 ## Setup & Configuration
 
@@ -20,33 +26,43 @@ npm install
 ```
 
 ### 2. Firebase Console Configuration
-1. Open the Firebase Console for project `abstract-fire-j0z9n`.
-2. Go to **Authentication → Sign-in method** and enable **Email/Password** (in addition to Google).
-3. Under **Authentication → Settings → Authorized domains**, ensure your local/Cloud Run deployment domain is listed.
-4. Deploy Firestore rules and indexes if updating manually:
+1. Open the Firebase Console for project `skillswap-80174`.
+2. Go to **Authentication → Sign-in method** and enable **Email/Password** and **Google**.
+3. Under **Authentication → Settings → Authorized domains**, ensure `knackbit.is-a.dev` and your deployment preview domains are listed.
+4. Deploy Firestore rules and indexes when updating security rules:
    ```bash
    firebase deploy --only firestore:rules,firestore:indexes
    ```
 
-### 3. Environment Variables (`.env`)
-Copy `.env.example` to `.env` and configure any optional server credentials:
-- `RENDER_UPLOAD_URL`: `https://zmoon-bot.onrender.com`
-- `RENDER_UPLOAD_TOKEN`: Upload auth token expected by your Render uploader service.
-- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: GitHub OAuth app credentials (callback: `<APP_URL>/api/github/oauth/callback`).
-- `GITHUB_TOKEN`: Optional server-side GitHub Personal Access Token (`public_repo` or `repo` scope).
+### 3. Environment Variables (`.env` / Vercel)
+Copy `.env.example` to `.env` for local backend usage and configure secrets in Vercel Environment Variables:
+- `GITHUB_TOKEN`: GitHub Personal Access Token (server-side only, Contents Read & Write permissions) for private course archive releases and thumbnail uploads.
+- `GITHUB_OWNER`: GitHub owner/username (`rdpaction7`).
+- `GITHUB_THUMBNAILS_REPO`: Public repository for course thumbnails (`Skillswpa`).
+- `GITHUB_PRIVATE_COURSE_REPO`: Private repository storing course ZIP/PDF/video release assets.
 - `FIREBASE_SERVICE_ACCOUNT_KEY`: Optional Firebase Admin service account JSON string for elevated Admin SDK queries.
-- `ADMIN_ALLOWLIST_EMAILS`: Comma-separated admin emails (defaults to `tanishqlalwani202@gmail.com`).
+- `ADMIN_ALLOWLIST_EMAILS`: Comma-separated admin emails.
+- `GEMINI_API_KEY`: Optional Gemini API key if enabling server-side AI endpoints.
+- `APP_URL`: Deployed origin URL (e.g. `https://knackbit.is-a.dev`).
 
 ## Commands
-- **Development**: `npm run dev`
+
+- **Development Server**: `npm run dev`
 - **Typecheck**: `npm run lint`
-- **Lint Firestore Rules**: `npx eslint firestore.rules`
 - **Production Build**: `npm run build`
 - **Production Start**: `npm start`
+- **Android Capacitor Sync**: `npm run cap:sync`
+- **Lint Firestore Rules**: `npx eslint firestore.rules`
+- **Run Tests**:
+  ```bash
+  npx tsx src/lib/__tests__/seo.test.ts
+  npx tsx src/lib/__tests__/announcementMarkdown.test.ts
+  npx tsx src/sml/__tests__/sml.test.ts
+  ```
 
 ## Deployment Checklist
-- [ ] Enable Email/Password provider in Firebase Authentication Console.
-- [ ] Verify authorized domains in Firebase Authentication Console.
+
+- [ ] Configure `GITHUB_TOKEN` and repository environment variables in Vercel.
+- [ ] Verify authorized domains and sign-in providers in Firebase Authentication Console.
 - [ ] Confirm `firestore.rules` and `firestore.indexes.json` are deployed.
-- [ ] Set `RENDER_UPLOAD_TOKEN` and GitHub OAuth credentials in server environment variables.
-- [ ] Verify admin sign-in with `tanishqlalwani202@gmail.com` shows `Admin Status: Active`.
+- [ ] Verify `/robots.txt`, `/sitemap.xml`, and `/zohoverify/verifyforzoho.html` resolve directly on `https://knackbit.is-a.dev/`.

@@ -500,7 +500,7 @@ export default function App() {
 
   useEffect(() => {
     if (isNativeGoogleBridge) {
-      applyPageSeo('landing');
+      applyPageSeo('landing', { forceNoIndex: true });
     }
   }, [isNativeGoogleBridge]);
 

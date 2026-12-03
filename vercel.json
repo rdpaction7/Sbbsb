@@ -44,6 +44,39 @@
   ],
   "headers": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "nativeGoogleAuth"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
+      "source": "/(admin|approvals|profile|messages|swaps|wallet)(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
       "source": "/(robots\\.txt|sitemap\\.xml)",
       "headers": [
         {

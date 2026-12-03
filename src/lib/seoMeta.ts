@@ -3,7 +3,7 @@ import { getPageFromPathname, getPathnameForPage } from './appRoutes.ts';
 
 export const SITE_ORIGIN = 'https://knackbit.is-a.dev';
 export const SITE_NAME = 'KnackBit';
-export const SITE_ALTERNATE_NAMES = ['KnackBit', 'Knackbit', 'knackbit.is-a.dev'] as const;
+export const SITE_ALTERNATE_NAMES = ['Knackbit', 'knackbit.is-a.dev'] as const;
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/assets/og-skillswap.jpg`;
 export const LOGO_URL = `${SITE_ORIGIN}/favicon.png`;
 
@@ -21,6 +21,45 @@ export interface PageSeoMeta {
   breadcrumbName: string;
 }
 
+interface GroundedCourseSchemaEntry {
+  name: string;
+  description: string;
+  category: string;
+}
+
+const FEATURED_COURSES_FOR_SCHEMA: readonly GroundedCourseSchemaEntry[] = [
+  {
+    name: 'Typography & Editorial Layout on the Web',
+    category: 'Design & Typography',
+    description:
+      'Open-licensed lectures covering web typography, baseline grids, readable column measure, and visual hierarchy.',
+  },
+  {
+    name: 'TypeScript & Distributed Systems Architecture',
+    category: 'Software Architecture',
+    description:
+      'Structured lessons on type-safe APIs, backend persistence modeling, and reliable web application architecture.',
+  },
+  {
+    name: 'Wheel Throwing & Studio Ceramics Craft',
+    category: 'Ceramics & Studio Craft',
+    description:
+      'Practical studio guidance covering clay preparation, wheel throwing posture, trimming, and kiln glaze planning.',
+  },
+  {
+    name: 'Acoustic Arrangement & Audio Mixing Fundamentals',
+    category: 'Audio & Music Production',
+    description:
+      'Hands-on instruction for acoustic instrument arrangement, microphone placement, and balanced stereo mixing.',
+  },
+  {
+    name: 'Editorial Writing & Clear Storytelling',
+    category: 'Languages & Writing',
+    description:
+      'Foundational workshops on concise essays, technical clarity, and structured narrative editing.',
+  },
+];
+
 export const PUBLIC_INDEXABLE_PAGES: readonly AppPage[] = [
   'landing',
   'discover',
@@ -29,8 +68,18 @@ export const PUBLIC_INDEXABLE_PAGES: readonly AppPage[] = [
   'terms',
 ];
 
+export const PRIVATE_NOINDEX_PATHS: readonly string[] = [
+  '/swaps',
+  '/messages',
+  '/wallet',
+  '/profile',
+  '/approvals',
+  '/admin',
+];
+
 const INDEX_ROBOTS =
   'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+const NOINDEX_ROBOTS = 'noindex, nofollow, noarchive';
 
 export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
   landing: {
@@ -109,9 +158,9 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     canonicalUrl: `${SITE_ORIGIN}/swaps`,
     title: 'My Skill Swaps | KnackBit',
     description:
-      'Manage your incoming and outgoing peer skill swap requests on KnackBit.',
-    robots: INDEX_ROBOTS,
-    indexable: true,
+      'Manage your private incoming and outgoing peer skill swap requests on KnackBit.',
+    robots: NOINDEX_ROBOTS,
+    indexable: false,
     ogType: 'website',
     ogImage: OG_IMAGE_URL,
     ogImageAlt: 'KnackBit Swaps workspace',
@@ -123,9 +172,9 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     canonicalUrl: `${SITE_ORIGIN}/messages`,
     title: 'Direct Messages | KnackBit',
     description:
-      'Direct messages with your KnackBit peers and swap partners.',
-    robots: INDEX_ROBOTS,
-    indexable: true,
+      'Private direct messages with your KnackBit peers and swap partners.',
+    robots: NOINDEX_ROBOTS,
+    indexable: false,
     ogType: 'website',
     ogImage: OG_IMAGE_URL,
     ogImageAlt: 'KnackBit Direct Messages',
@@ -137,9 +186,9 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     canonicalUrl: `${SITE_ORIGIN}/wallet`,
     title: 'Wallet & SkillCoin Rewards | KnackBit',
     description:
-      'View your SkillCoin balance, daily streak rewards, and transaction ledger on KnackBit.',
-    robots: INDEX_ROBOTS,
-    indexable: true,
+      'View your private SkillCoin balance, daily streak rewards, and transaction ledger on KnackBit.',
+    robots: NOINDEX_ROBOTS,
+    indexable: false,
     ogType: 'website',
     ogImage: OG_IMAGE_URL,
     ogImageAlt: 'KnackBit Wallet and SkillCoin Rewards',
@@ -151,9 +200,9 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     canonicalUrl: `${SITE_ORIGIN}/profile`,
     title: 'Your Account Profile | KnackBit',
     description:
-      'Manage your KnackBit account profile, notifications, and offered skills.',
-    robots: INDEX_ROBOTS,
-    indexable: true,
+      'Manage your personal KnackBit account profile, notifications, and offered skills.',
+    robots: NOINDEX_ROBOTS,
+    indexable: false,
     ogType: 'website',
     ogImage: OG_IMAGE_URL,
     ogImageAlt: 'KnackBit Account Profile',
@@ -163,11 +212,11 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     page: 'approvals',
     path: '/approvals',
     canonicalUrl: `${SITE_ORIGIN}/approvals`,
-    title: 'Course Approvals | KnackBit',
+    title: 'Course Approvals Moderation | KnackBit',
     description:
-      'KnackBit moderation queue for reviewing pending course submissions.',
-    robots: INDEX_ROBOTS,
-    indexable: true,
+      'Internal KnackBit moderation queue for reviewing pending course submissions.',
+    robots: NOINDEX_ROBOTS,
+    indexable: false,
     ogType: 'website',
     ogImage: OG_IMAGE_URL,
     ogImageAlt: 'KnackBit Course Approvals',
@@ -179,9 +228,9 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     canonicalUrl: `${SITE_ORIGIN}/admin`,
     title: 'Admin Console | KnackBit',
     description:
-      'KnackBit administration and moderation console.',
-    robots: INDEX_ROBOTS,
-    indexable: true,
+      'Internal KnackBit administration and moderation console.',
+    robots: NOINDEX_ROBOTS,
+    indexable: false,
     ogType: 'website',
     ogImage: OG_IMAGE_URL,
     ogImageAlt: 'KnackBit Admin Console',
@@ -193,9 +242,29 @@ export function getSeoForPage(page: AppPage): PageSeoMeta {
   return PAGE_SEO_CONFIG[page] ?? PAGE_SEO_CONFIG.landing;
 }
 
-export function getSeoForPath(pathname: string, _search = ''): PageSeoMeta {
+export function getSeoForPath(pathname: string, search = ''): PageSeoMeta {
+  if (search.includes('nativeGoogleAuth=1')) {
+    return {
+      ...PAGE_SEO_CONFIG.landing,
+      title: 'Sign in to KnackBit',
+      description: 'Authentication bridge for KnackBit.',
+      robots: NOINDEX_ROBOTS,
+      indexable: false,
+    };
+  }
   const page = getPageFromPathname(pathname);
   return getSeoForPage(page);
+}
+
+export function isPrivateNoindexPath(pathname: string, search = ''): boolean {
+  if (search.includes('nativeGoogleAuth=1')) return true;
+  const normalized =
+    pathname === '/' ? '/' : pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  return (
+    normalized.startsWith('/api/') ||
+    normalized === '/api' ||
+    PRIVATE_NOINDEX_PATHS.includes(normalized)
+  );
 }
 
 export function buildStructuredDataObject(page: AppPage): Record<string, unknown> {
@@ -208,10 +277,14 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
     url: `${SITE_ORIGIN}/`,
     logo: {
       '@type': 'ImageObject',
+      '@id': `${SITE_ORIGIN}/#logo`,
       url: LOGO_URL,
+      contentUrl: LOGO_URL,
       width: 512,
       height: 512,
+      caption: 'KnackBit',
     },
+    image: OG_IMAGE_URL,
     description:
       'KnackBit is a peer-to-peer skill exchange community and course marketplace where members swap expertise for free or publish courses for SkillCoins.',
   };
@@ -222,6 +295,7 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
     name: SITE_NAME,
     alternateName: [...SITE_ALTERNATE_NAMES],
     url: `${SITE_ORIGIN}/`,
+    description: PAGE_SEO_CONFIG.landing.description,
     inLanguage: 'en',
     publisher: {
       '@id': `${SITE_ORIGIN}/#organization`,
@@ -236,12 +310,15 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
     },
   };
 
-  const pageUrl = `${SITE_ORIGIN}${getPathnameForPage(page)}`;
-  const graph: Record<string, unknown>[] = [
-    organizationNode,
-    websiteNode,
-    {
-      '@type': 'WebPage',
+  const graph: Record<string, unknown>[] = [organizationNode, websiteNode];
+
+  if (meta.indexable) {
+    const pageUrl = `${SITE_ORIGIN}${getPathnameForPage(page)}`;
+    const pageType =
+      page === 'courses' || page === 'discover' ? ['WebPage', 'CollectionPage'] : 'WebPage';
+
+    graph.push({
+      '@type': pageType,
       '@id': `${pageUrl}#webpage`,
       url: pageUrl,
       name: meta.title,
@@ -257,27 +334,51 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
         '@type': 'ImageObject',
         url: meta.ogImage,
       },
-    },
-  ];
-
-  if (page !== 'landing') {
-    graph.push({
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        {
-          '@type': 'ListItem',
-          position: 1,
-          name: 'Home',
-          item: `${SITE_ORIGIN}/`,
-        },
-        {
-          '@type': 'ListItem',
-          position: 2,
-          name: meta.breadcrumbName,
-          item: pageUrl,
-        },
-      ],
     });
+
+    if (page === 'courses') {
+      graph.push({
+        '@type': 'ItemList',
+        '@id': `${SITE_ORIGIN}/courses#catalog`,
+        name: 'Featured Open Courses on KnackBit',
+        itemListOrder: 'https://schema.org/ItemListUnordered',
+        numberOfItems: FEATURED_COURSES_FOR_SCHEMA.length,
+        itemListElement: FEATURED_COURSES_FOR_SCHEMA.map((c, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          item: {
+            '@type': 'Course',
+            name: c.name,
+            description: c.description,
+            about: c.category,
+            provider: {
+              '@id': `${SITE_ORIGIN}/#organization`,
+            },
+            url: `${SITE_ORIGIN}/courses`,
+          },
+        })),
+      });
+    }
+
+    if (page !== 'landing') {
+      graph.push({
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Home',
+            item: `${SITE_ORIGIN}/`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: meta.breadcrumbName,
+            item: pageUrl,
+          },
+        ],
+      });
+    }
   }
 
   return {

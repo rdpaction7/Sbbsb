@@ -11,6 +11,7 @@ import { initializeApp as initializeAdminApp, cert, getApps } from 'firebase-adm
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, FieldValue } from 'firebase-admin/firestore';
 import { formatCourseDescriptionWithMeta } from './src/lib/courseMeta.ts';
+import { isPrivateNoindexPath } from './src/lib/seoMeta.ts';
 import { injectRouteSeoIntoHtml } from './src/lib/seoHtml.ts';
 import {
   handleCourseFilesDelete,
@@ -2987,8 +2988,15 @@ async function startServer() {
   app.get('/api/download/skillswap.apk', handleApkDownload);
 
   // ---------------------------------------------------------------------------
-  // SEO: robots.txt, sitemap.xml, favicons & Zoho verification
+  // SEO: X-Robots-Tag for private/admin/API routes + robots.txt, sitemap.xml & Zoho verification
   // ---------------------------------------------------------------------------
+  app.use((req, res, next) => {
+    const search = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    if (isPrivateNoindexPath(req.path, search)) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+    next();
+  });
 
   const serveStaticSeoFile = (filename: string, contentType: string) => (_req: Request, res: Response) => {
     const prodFile = path.resolve(__dirname, 'dist', filename);

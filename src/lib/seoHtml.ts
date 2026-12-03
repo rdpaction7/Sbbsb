@@ -103,15 +103,27 @@ export function injectRouteSeoIntoHtml(html: string, reqPath: string, reqUrl = r
     .replace(
       /<script id="knackbit-ld-json" type="application\/ld\+json">[\s\S]*?<\/script>/i,
       `<script id="knackbit-ld-json" type="application/ld+json">${ldJson}</script>`
-    )
-    .replace(
-      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-      `<link rel="canonical" href="${escapeHtmlAttr(seo.canonicalUrl)}" />`
-    )
-    .replace(
+    );
+
+  if (seo.indexable) {
+    if (/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i.test(out)) {
+      out = out.replace(
+        /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+        `<link rel="canonical" href="${escapeHtmlAttr(seo.canonicalUrl)}" />`
+      );
+    } else {
+      out = out.replace(
+        /<\/head>/i,
+        `    <link rel="canonical" href="${escapeHtmlAttr(seo.canonicalUrl)}" />\n  </head>`
+      );
+    }
+    out = out.replace(
       /<noscript>[\s\S]*?<\/noscript>/i,
       buildRouteNoscriptHtml(seo.page, seo.title, seo.description)
     );
+  } else {
+    out = out.replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>\s*/i, '');
+  }
 
   return out;
 }
