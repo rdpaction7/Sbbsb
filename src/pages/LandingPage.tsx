@@ -4,6 +4,8 @@ import { downloadSkillSwapApk, isInsideAndroidAppWrapper } from '@/src/lib/apkDo
 import { useToast } from '@/src/components/ui/Toast';
 import { GENERATED_IMAGES, SHOWCASE_PROFILES } from '@/src/lib/constants';
 import { EMBEDDED_COURSES } from '@/src/lib/embeddedCourses';
+import { useUiSettings } from '@/src/contexts/UiSettingsContext';
+import { useLiquidGlassSheen } from '@/src/components/ui/LiquidGlassPrimitives';
 import type { AppPage } from '@/src/components/layout/TopNav';
 import type { Course } from '@/src/types';
 
@@ -27,6 +29,14 @@ export function LandingPage({
   isSignedIn,
 }: LandingPageProps) {
   const { showToast } = useToast();
+  const { isClassicUi, lowAnimations, reduceTransparency } = useUiSettings();
+  const { sheenProps: heroSheenProps } = useLiquidGlassSheen<HTMLDivElement>(
+    isClassicUi || lowAnimations || reduceTransparency
+  );
+  const { sheenProps: mentorSheenProps } = useLiquidGlassSheen<HTMLDivElement>(
+    isClassicUi || lowAnimations || reduceTransparency
+  );
+
   const [downloadingApk, setDownloadingApk] = useState(false);
   const insideAndroidApp = useMemo(() => isInsideAndroidAppWrapper(), []);
   const featured = useMemo(() => {
@@ -55,15 +65,22 @@ export function LandingPage({
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-      {/* Hero Split */}
-      <section className="grid items-stretch gap-8 lg:grid-cols-12">
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-7 sm:p-10 lg:col-span-6">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      {/* Hero Split — Multi-Layer Optical Liquid Glass */}
+      <section className="grid items-stretch gap-6 lg:grid-cols-12 lg:gap-8">
+        <div
+          {...heroSheenProps}
+          className={`flex flex-col justify-between p-7 sm:p-10 lg:col-span-6 ${
+            isClassicUi
+              ? 'rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9]'
+              : 'lg-glass lg-sheen rounded-[30px]'
+          }`}
+        >
           <div>
-            <p className="text-xs font-medium text-[#8C6239]">
+            <p className="text-xs font-medium tracking-wide text-[#8C6239]">
               KnackBit · Skill Exchange · Curated Courses · Peer Studio
             </p>
-            <h1 className="font-serif-display mt-4 text-balance text-4xl font-semibold leading-[1.12] tracking-tight text-[#231B15] sm:text-5xl">
+            <h1 className="font-serif-display mt-4 text-balance text-4xl font-semibold leading-[1.1] tracking-tight text-[#231B15] sm:text-5xl">
               Trade what you know. Publish what you build.
             </h1>
             <p className="mt-4 max-w-lg text-base leading-relaxed text-[#5E5044]">
@@ -81,7 +98,9 @@ export function LandingPage({
                     onNavigate('courses');
                   }
                 }}
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#231B15] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25]"
+                className={`inline-flex items-center gap-2 whitespace-nowrap bg-[#231B15] px-6 py-2.5 text-sm font-medium text-[#FAF7F2] transition-all duration-200 hover:bg-[#3A2E25] ${
+                  isClassicUi ? 'rounded-lg' : 'rounded-full hover:scale-[1.02]'
+                }`}
               >
                 Browse Courses
                 <ArrowRight className="h-4 w-4" />
@@ -94,7 +113,9 @@ export function LandingPage({
                     onNavigate('discover');
                   }
                 }}
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-5 py-2.5 text-sm font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2]"
+                className={`inline-flex items-center gap-2 whitespace-nowrap border border-[#E2D8C8] bg-[#FAF7F2] px-6 py-2.5 text-sm font-medium text-[#231B15] transition-all duration-200 hover:bg-[#F3EDE2] ${
+                  isClassicUi ? 'rounded-lg' : 'rounded-full'
+                }`}
               >
                 Explore Skills
               </a>
@@ -126,22 +147,41 @@ export function LandingPage({
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-[#E2D8C8] bg-[#F3EDE2] lg:col-span-6">
-          <img
-            src={GENERATED_IMAGES.heroAtelier}
-            alt="Creators and learners collaborating around a sunlit travertine table in the KnackBit studio"
-            width={1200}
-            height={670}
-            referrerPolicy="no-referrer"
-            fetchPriority="high"
-            decoding="async"
-            className="h-full min-h-[280px] w-full object-cover"
-          />
+        {/* Concentric Outer Frame */}
+        <div
+          className={`overflow-hidden lg:col-span-6 ${
+            isClassicUi
+              ? 'rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-2'
+              : 'lg-glass rounded-[30px] p-2.5'
+          }`}
+        >
+          <div
+            className={`h-full min-h-[280px] overflow-hidden bg-[#F3EDE2] ${
+              isClassicUi ? 'rounded-xl' : 'rounded-[22px]'
+            }`}
+          >
+            <img
+              src={GENERATED_IMAGES.heroAtelier}
+              alt="Creators and learners collaborating around a sunlit travertine table in the KnackBit studio"
+              width={1200}
+              height={670}
+              referrerPolicy="no-referrer"
+              fetchPriority="high"
+              decoding="async"
+              className="h-full min-h-[280px] w-full object-cover"
+            />
+          </div>
         </div>
       </section>
 
       {/* Clean Metrics Bar */}
-      <section className="mt-10 grid grid-cols-2 gap-6 border-y border-[#E2D8C8] py-6 sm:grid-cols-4">
+      <section
+        className={`mt-8 grid grid-cols-2 gap-6 px-6 py-5 sm:grid-cols-4 sm:px-8 ${
+          isClassicUi
+            ? 'rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9]'
+            : 'lg-glass rounded-[26px]'
+        }`}
+      >
         <div>
           <p className="font-mono-tabular text-2xl font-semibold text-[#231B15]">0 SC</p>
           <p className="mt-1 text-xs text-[#5E5044]">Free swaps &amp; messages</p>
@@ -174,10 +214,10 @@ export function LandingPage({
                 onNavigate('courses');
               }
             }}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-[#8C6239] hover:text-[#231B15]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-1.5 text-xs font-medium text-[#8C6239] transition-colors hover:bg-[#F3EDE2] hover:text-[#231B15]"
           >
             View all
-            <ArrowRight className="h-4 w-4" />
+            <ArrowRight className="h-3.5 w-3.5" />
           </a>
         </div>
 
@@ -187,9 +227,15 @@ export function LandingPage({
               key={course.id}
               type="button"
               onClick={() => onSelectCourse(course)}
-              className="group flex flex-col overflow-hidden rounded-xl border border-[#E2D8C8] bg-[#FFFDF9] text-left transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#8C6239]"
+              className={`group flex flex-col overflow-hidden border border-[#E2D8C8] bg-[#FFFDF9] text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-[#0066D6] ${
+                isClassicUi ? 'rounded-2xl' : 'rounded-[26px] p-2'
+              }`}
             >
-              <div className="aspect-[4/3] w-full overflow-hidden bg-[#F3EDE2]">
+              <div
+                className={`aspect-[4/3] w-full overflow-hidden bg-[#F3EDE2] ${
+                  isClassicUi ? '' : 'rounded-[18px]'
+                }`}
+              >
                 <img
                   src={course.thumbnailUrl || GENERATED_IMAGES.designCraft}
                   alt={`${course.title} — ${course.category} course on KnackBit`}
@@ -201,7 +247,7 @@ export function LandingPage({
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
               </div>
-              <div className="flex flex-1 flex-col justify-between p-4">
+              <div className="flex flex-1 flex-col justify-between p-3.5">
                 <div>
                   <p className="text-xs text-[#847566]">
                     <span>{course.category}</span>
@@ -228,8 +274,14 @@ export function LandingPage({
       </section>
 
       {/* How Skill Swapping Works + Community Mentors */}
-      <section className="mt-16 grid gap-10 lg:grid-cols-12">
-        <div className="lg:col-span-5">
+      <section className="mt-16 grid gap-8 lg:grid-cols-12">
+        <div
+          className={`p-7 lg:col-span-5 ${
+            isClassicUi
+              ? 'rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9]'
+              : 'lg-glass rounded-[30px]'
+          }`}
+        >
           <h2 className="font-serif-display text-2xl font-semibold text-[#231B15] sm:text-3xl">
             How It Works
           </h2>
@@ -257,14 +309,23 @@ export function LandingPage({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="mt-7 rounded-lg bg-[#231B15] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#3A2E25]"
+              className={`mt-7 bg-[#231B15] px-6 py-2.5 text-sm font-medium text-[#FAF7F2] transition-all hover:bg-[#3A2E25] ${
+                isClassicUi ? 'rounded-lg' : 'rounded-full hover:scale-[1.02]'
+              }`}
             >
               Create Account
             </button>
           )}
         </div>
 
-        <div className="rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-6 lg:col-span-7">
+        <div
+          {...mentorSheenProps}
+          className={`p-7 lg:col-span-7 ${
+            isClassicUi
+              ? 'rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9]'
+              : 'lg-glass lg-sheen rounded-[30px]'
+          }`}
+        >
           <div className="flex items-center justify-between border-b border-[#E2D8C8] pb-4">
             <h2 className="font-serif-display text-xl font-semibold text-[#231B15]">
               Community Mentors
@@ -277,7 +338,7 @@ export function LandingPage({
                   onNavigate('discover');
                 }
               }}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#8C6239] hover:text-[#231B15]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-1 text-xs font-medium text-[#8C6239] transition-colors hover:bg-[#F3EDE2] hover:text-[#231B15]"
             >
               Browse all
               <ArrowRight className="h-3.5 w-3.5" />
@@ -311,7 +372,7 @@ export function LandingPage({
                 <button
                   type="button"
                   onClick={() => onNavigate('discover')}
-                  className="shrink-0 self-start rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#231B15] hover:bg-[#F3EDE2] sm:self-center"
+                  className="shrink-0 self-start rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-1.5 text-xs font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2] sm:self-center"
                 >
                   Connect
                 </button>

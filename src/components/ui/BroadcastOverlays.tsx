@@ -29,8 +29,8 @@ export function BroadcastHeaderBox({
   if (!broadcast || !hasContent) return null;
 
   return (
-    <div className="border-b border-[#8C6239]/30 bg-[#F3EDE2] px-4 py-2.5 text-[#231B15]">
-      <div className="mx-auto flex max-w-7xl items-start justify-between gap-3 sm:items-center">
+    <div className="mx-auto mt-3 w-[calc(100%-1.5rem)] max-w-7xl rounded-2xl border border-[#8C6239]/30 bg-[#F3EDE2] px-4 py-2.5 text-[#231B15]">
+      <div className="flex items-start justify-between gap-3 sm:items-center">
         <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
           <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#8C6239]/30 bg-[#FFFDF9] text-[#8C6239] sm:mt-0">
             {broadcast.pinned ? <Pin className="h-3.5 w-3.5" /> : <Megaphone className="h-3.5 w-3.5" />}
@@ -102,7 +102,7 @@ export function BroadcastPopupModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
           onClick={onClose}
-          className="fixed inset-0 z-[68] flex items-center justify-center bg-[#231B15]/55 p-4 backdrop-blur-[3px]"
+          className="fixed inset-0 z-[68] flex items-center justify-center bg-[#231B15]/55 p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 18 }}
@@ -110,17 +110,17 @@ export function BroadcastPopupModal({
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26, mass: 0.85 }}
             onClick={(e) => e.stopPropagation()}
-            className={`relative max-h-[88dvh] w-full overflow-y-auto rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-6 shadow-2xl sm:p-7 ${
+            className={`lg-modal relative max-h-[88dvh] w-full overflow-y-auto p-6 sm:p-7 ${
               isRich ? 'max-w-xl text-left' : 'max-w-md text-center'
             }`}
           >
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#8C6239] via-[#C69C6D] to-[#4E5D42]" />
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0A84FF]/80 via-[#8C6239] to-[#34D399]/80" />
 
             <button
               type="button"
               onClick={onClose}
               aria-label="Close announcement"
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-[#5E5044] hover:bg-[#F3EDE2]"
+              className="absolute right-4 top-4 rounded-full p-2 text-[#5E5044] hover:bg-[#F3EDE2]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -159,7 +159,7 @@ export function BroadcastPopupModal({
             <button
               type="button"
               onClick={onClose}
-              className="mt-6 w-full rounded-lg bg-[#231B15] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25]"
+              className="mt-6 w-full rounded-full bg-[#231B15] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25]"
             >
               Got It
             </button>

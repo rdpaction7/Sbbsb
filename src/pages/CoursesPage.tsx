@@ -1380,12 +1380,12 @@ function CourseCreatorModal({
       aria-modal="true"
       className="fixed inset-0 z-[60] flex items-end justify-center bg-[#231B15]/55 sm:items-center sm:p-6"
     >
-      <div className="relative max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-5 shadow-xl sm:max-h-[90vh] sm:rounded-2xl sm:p-8">
+      <div className="lg-modal relative max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-t-[28px] p-5 sm:max-h-[90vh] sm:rounded-[28px] sm:p-8">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close course editor"
-          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-lg text-[#5E5044] hover:bg-[#F3EDE2]"
+          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full text-[#5E5044] hover:bg-[#F3EDE2]"
         >
           <X className="h-4 w-4" />
         </button>

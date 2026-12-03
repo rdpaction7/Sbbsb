@@ -25,6 +25,7 @@ import { applyPageSeo } from '@/src/lib/seo';
 import { TopNav, type AppPage } from '@/src/components/layout/TopNav';
 import { MobileNav } from '@/src/components/layout/MobileNav';
 import { Footer } from '@/src/components/layout/Footer';
+import { LiquidGlassSvgFilters } from '@/src/components/ui/LiquidGlassPrimitives';
 import { LandingPage } from '@/src/pages/LandingPage';
 import {
   adminSubscribePendingCourseChanges,
@@ -298,6 +299,7 @@ function SkillSwapShell() {
 
   return (
     <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-hidden bg-[#FAF7F2] text-[#231B15]">
+      <LiquidGlassSvgFilters />
       <TopNav
         activePage={activePage}
         onNavigate={navigateTo}
@@ -324,7 +326,7 @@ function SkillSwapShell() {
 
       {/* Demo Mode Indicator */}
       {isDemo && !user && (
-        <div className="border-b border-[#8C6239]/25 bg-[#F3EDE2] px-4 py-2 text-center text-xs text-[#5E5044]">
+        <div className="mx-auto mt-3 w-[calc(100%-1.5rem)] max-w-7xl rounded-2xl border border-[#8C6239]/25 bg-[#F3EDE2] px-4 py-2 text-center text-xs text-[#5E5044]">
           <span className="font-semibold text-[#231B15]">Demo Explorer Mode:</span> Read-only browsing of free courses and public skills. Purchases, uploads, and messaging require signing in.
           <button
             type="button"
@@ -345,7 +347,7 @@ function SkillSwapShell() {
 
       {/* Recoverable Firestore Warning (Never blocks Auth) */}
       {firestoreError && (
-        <div className="break-words border-b border-[#C86D51]/30 bg-[#FDF3EF] px-4 py-2.5 text-center text-xs text-[#7B321C]">
+        <div className="mx-auto mt-3 w-[calc(100%-1.5rem)] max-w-7xl break-words rounded-2xl border border-[#C86D51]/30 bg-[#FDF3EF] px-4 py-2.5 text-center text-xs text-[#7B321C]">
           <span>Data sync warning: {firestoreError}</span>
           <button
             type="button"

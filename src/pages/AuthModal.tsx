@@ -76,14 +76,14 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#231B15]/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#231B15]/50 sm:items-center sm:p-4"
     >
-      <div className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-6 shadow-xl sm:max-h-[90vh] sm:rounded-2xl sm:p-8">
+      <div className="lg-modal relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] p-6 sm:max-h-[90vh] sm:rounded-[28px] sm:p-8">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close authentication modal"
-          className="absolute right-4 top-4 rounded-lg p-2 text-[#5E5044] hover:bg-[#F3EDE2] hover:text-[#231B15]"
+          className="absolute right-4 top-4 rounded-full p-2 text-[#5E5044] hover:bg-[#F3EDE2] hover:text-[#231B15]"
         >
           <X className="h-4 w-4" />
         </button>
@@ -112,11 +112,11 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         </p>
 
         {/* Tab switcher */}
-        <div className="mt-5 grid grid-cols-3 gap-1 rounded-lg bg-[#F3EDE2] p-1">
+        <div className="mt-5 grid grid-cols-3 gap-1 rounded-full bg-[#F3EDE2] p-1">
           <button
             type="button"
             onClick={() => { setTab('signin'); setErrorMsg(null); }}
-            className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+            className={`rounded-full py-1.5 text-xs font-medium transition-colors ${
               tab === 'signin' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044] hover:text-[#231B15]'
             }`}
           >
@@ -125,7 +125,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           <button
             type="button"
             onClick={() => { setTab('signup'); setErrorMsg(null); }}
-            className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+            className={`rounded-full py-1.5 text-xs font-medium transition-colors ${
               tab === 'signup' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044] hover:text-[#231B15]'
             }`}
           >
@@ -134,7 +134,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           <button
             type="button"
             onClick={() => { setTab('reset'); setErrorMsg(null); }}
-            className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+            className={`rounded-full py-1.5 text-xs font-medium transition-colors ${
               tab === 'reset' ? 'bg-[#FFFDF9] text-[#231B15] shadow-xs' : 'text-[#5E5044] hover:text-[#231B15]'
             }`}
           >
@@ -143,7 +143,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         </div>
 
         {errorMsg && (
-          <div className="mt-4 rounded-lg border border-[#C86D51]/40 bg-[#FDF3EF] px-3.5 py-2.5 text-xs text-[#7B321C]">
+          <div className="mt-4 rounded-2xl border border-[#C86D51]/40 bg-[#FDF3EF] px-3.5 py-2.5 text-xs text-[#7B321C]">
             {errorMsg}
           </div>
         )}
@@ -162,7 +162,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="e.g. Elena Vance"
-                className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm text-[#231B15] focus:border-[#8C6239] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#231B15] focus:border-[#8C6239] focus:outline-none"
               />
             </div>
           )}
@@ -178,7 +178,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm text-[#231B15] focus:border-[#8C6239] focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#231B15] focus:border-[#8C6239] focus:outline-none"
             />
           </div>
 
@@ -195,7 +195,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
-                className="mt-1 w-full rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-sm text-[#231B15] focus:border-[#8C6239] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#231B15] focus:border-[#8C6239] focus:outline-none"
               />
             </div>
           )}
@@ -203,7 +203,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-lg bg-[#231B15] px-4 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-50"
+            className="w-full rounded-full bg-[#231B15] px-4 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-50"
           >
             {busy
               ? 'Please wait...'
@@ -226,7 +226,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
             type="button"
             disabled={busy}
             onClick={handleGoogle}
-            className="inline-flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-2.5 text-sm font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2] disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-2.5 rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-2.5 text-sm font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2] disabled:opacity-50"
           >
             <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path

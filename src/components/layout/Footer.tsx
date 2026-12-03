@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Smartphone } from 'lucide-react';
 import { downloadSkillSwapApk, isInsideAndroidAppWrapper } from '@/src/lib/apkDownload';
 import { useToast } from '@/src/components/ui/Toast';
+import { useUiSettings } from '@/src/contexts/UiSettingsContext';
 import type { AppPage } from './TopNav';
 
 interface FooterProps {
@@ -12,6 +13,7 @@ interface FooterProps {
 }
 
 export function Footer({ onNavigate, onOpenDisplaySettings, onOpenApkPopup, isAdmin }: FooterProps) {
+  const { isClassicUi, toggleClassicUi } = useUiSettings();
   const { showToast } = useToast();
   const [downloadingApk, setDownloadingApk] = useState(false);
   const insideAndroidApp = useMemo(() => isInsideAndroidAppWrapper(), []);
@@ -33,8 +35,20 @@ export function Footer({ onNavigate, onOpenDisplaySettings, onOpenApkPopup, isAd
   };
 
   return (
-    <footer className="mt-16 border-t border-[#E2D8C8] bg-[#F3EDE2]/45 pb-20 md:pb-8">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+    <footer
+      className={
+        isClassicUi
+          ? 'mt-16 border-t border-[#E2D8C8] bg-[#F3EDE2]/60 px-4 py-8 pb-24 sm:px-6 md:pb-8 lg:px-8'
+          : 'mt-16 px-3 pb-24 sm:px-6 md:pb-8 lg:px-8'
+      }
+    >
+      <div
+        className={
+          isClassicUi
+            ? 'mx-auto flex max-w-7xl flex-col gap-4 md:flex-row md:items-center md:justify-between'
+            : 'lg-glass mx-auto flex max-w-7xl flex-col gap-4 rounded-[28px] px-5 py-6 sm:px-7 md:flex-row md:items-center md:justify-between'
+        }
+      >
         <div className="flex flex-wrap items-center gap-2 text-sm text-[#5E5044]">
           <span className="font-serif-display text-base font-semibold text-[#231B15]">KnackBit</span>
           <span aria-hidden="true">·</span>
@@ -43,7 +57,10 @@ export function Footer({ onNavigate, onOpenDisplaySettings, onOpenApkPopup, isAd
           <span>&copy; 2026</span>
         </div>
 
-        <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#5E5044]">
+        <nav
+          aria-label="Footer navigation"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#5E5044]"
+        >
           <a
             href="/discover"
             onClick={(e) => {
@@ -103,11 +120,22 @@ export function Footer({ onNavigate, onOpenDisplaySettings, onOpenApkPopup, isAd
               {downloadingApk ? 'Preparing...' : 'Android App'}
             </button>
           )}
+          <button
+            type="button"
+            onClick={toggleClassicUi}
+            className="text-[#8C6239] hover:text-[#231B15]"
+          >
+            {isClassicUi ? 'Liquid Glass UI' : 'Classic UI'}
+          </button>
           <button type="button" onClick={onOpenDisplaySettings} className="hover:text-[#231B15]">
             Settings
           </button>
           {isAdmin && (
-            <button type="button" onClick={() => onNavigate('admin')} className="text-[#8C6239] hover:text-[#231B15]">
+            <button
+              type="button"
+              onClick={() => onNavigate('admin')}
+              className="text-[#8C6239] hover:text-[#231B15]"
+            >
               Admin
             </button>
           )}

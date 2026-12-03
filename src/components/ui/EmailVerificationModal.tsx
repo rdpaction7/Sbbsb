@@ -50,10 +50,10 @@ export function EmailVerificationModal() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="email-verify-title"
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4"
     >
-      <div className="relative w-full max-w-md rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-6 shadow-2xl sm:p-8 text-center animate-in fade-in zoom-in-95 duration-200">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E84A1A]/10 text-[#E84A1A]">
+      <div className="lg-modal relative w-full max-w-md p-6 text-center sm:p-8">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-[#E2D8C8] bg-[#F3EDE2] text-[#E84A1A]">
           <Mail className="h-8 w-8" />
         </div>
 
@@ -73,7 +73,7 @@ export function EmailVerificationModal() {
             type="button"
             onClick={handleCheckVerified}
             disabled={checking}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#231B15] px-4 py-3 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-50 shadow-sm"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#231B15] px-4 py-3 text-sm font-medium text-[#FAF7F2] shadow-sm transition-colors hover:bg-[#3A2E25] disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
             {checking ? 'Checking Verification...' : "I've Verified My Email (Refresh)"}
@@ -83,7 +83,7 @@ export function EmailVerificationModal() {
             type="button"
             onClick={handleResend}
             disabled={sending}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-3 text-sm font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-3 text-sm font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2] disabled:opacity-50"
           >
             <Send className="h-4 w-4 text-[#8C6239]" />
             {sending ? 'Sending Link...' : 'Resend Verification Email'}
@@ -92,7 +92,7 @@ export function EmailVerificationModal() {
           <button
             type="button"
             onClick={() => void logout()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-medium text-[#7B321C] transition-colors hover:bg-[#FDF3EF]"
+            className="flex w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-[#7B321C] transition-colors hover:bg-[#FDF3EF]"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out / Switch Account

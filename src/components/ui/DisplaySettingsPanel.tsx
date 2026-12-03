@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Download, FileText, Gauge, Smartphone, Sparkles, X } from 'lucide-react';
+import { Download, EyeOff, FileText, Gauge, Layers, MoonStar, Smartphone, X } from 'lucide-react';
 import { useUiSettings } from '@/src/contexts/UiSettingsContext';
 import { downloadSkillSwapApk, isInsideAndroidAppWrapper } from '@/src/lib/apkDownload';
 import { useToast } from '@/src/components/ui/Toast';
+import { LiquidGlassSwitch, useLiquidGlassSheen } from '@/src/components/ui/LiquidGlassPrimitives';
 import type { AppPage } from '@/src/components/layout/TopNav';
 
 interface DisplaySettingsPanelProps {
@@ -11,7 +12,19 @@ interface DisplaySettingsPanelProps {
 }
 
 export function DisplaySettingsPanel({ onNavigate, onClose }: DisplaySettingsPanelProps) {
-  const { isCyberpunk, lowAnimations, toggleTheme, toggleLowAnimations } = useUiSettings();
+  const {
+    isClassicUi,
+    isDarkGlass,
+    reduceTransparency,
+    lowAnimations,
+    toggleClassicUi,
+    toggleTheme,
+    toggleReduceTransparency,
+    toggleLowAnimations,
+  } = useUiSettings();
+  const { sheenProps } = useLiquidGlassSheen<HTMLDivElement>(
+    isClassicUi || lowAnimations || reduceTransparency
+  );
   const { showToast } = useToast();
   const [downloadingApk, setDownloadingApk] = useState(false);
   const insideAndroidApp = useMemo(() => isInsideAndroidAppWrapper(), []);
@@ -34,67 +47,98 @@ export function DisplaySettingsPanel({ onNavigate, onClose }: DisplaySettingsPan
   };
 
   return (
-    <div className="w-full max-w-full min-w-0 rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-5 sm:p-6">
+    <div
+      {...sheenProps}
+      className="lg-modal lg-sheen w-full max-w-full min-w-0 p-5 sm:p-6"
+    >
       <div className="border-b border-[#E2D8C8] pb-3.5 pr-8">
-        <h2 className="font-serif-display text-xl font-semibold text-[#231B15]">Settings</h2>
-        <p className="mt-1 text-xs text-[#5E5044]">Saved automatically on this device.</p>
+        <h2 className="font-serif-display text-xl font-semibold text-[#231B15]">
+          Appearance &amp; Settings
+        </h2>
+        <p className="mt-1 text-xs text-[#5E5044]">
+          Choose the classic KnackBit layout (default) or switch to Liquid Glass.
+        </p>
       </div>
 
       <div className="mt-4 divide-y divide-[#E2D8C8]/75">
-        {/* Neon Cyberpunk 2077 Liquid Glass Switch */}
+        {/* Classic Old UI (Default) Switch */}
         <div className="flex min-w-0 items-center justify-between gap-4 py-3.5 first:pt-0">
           <div className="flex min-w-0 items-start gap-3">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#8C6239]" />
+            <Layers className="mt-0.5 h-4 w-4 shrink-0 text-[#8C6239]" />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-[#231B15]">Cyberpunk Glass Theme</p>
-              <p className="mt-0.5 text-xs text-[#5E5044]">Dark translucent glass with neon highlights.</p>
+              <p className="text-sm font-medium text-[#231B15]">Classic UI (Default)</p>
+              <p className="mt-0.5 text-xs text-[#5E5044]">
+                Warm parchment editorial layout. Turn off to enable Liquid Glass UI.
+              </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isCyberpunk}
-            aria-label="Toggle Neon Cyberpunk 2077 Liquid Glass UI"
-            onClick={toggleTheme}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-              isCyberpunk ? 'border-[#00F0FF] bg-[#00F0FF]/25' : 'border-[#E2D8C8] bg-[#E2D8C8]'
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-                isCyberpunk ? 'translate-x-6 bg-[#00F0FF]' : 'translate-x-1 bg-[#231B15]'
-              }`}
-            />
-          </button>
+          <LiquidGlassSwitch
+            checked={isClassicUi}
+            onToggle={toggleClassicUi}
+            ariaLabel="Toggle Classic Old UI (Default)"
+            accent="amber"
+          />
         </div>
 
-        {/* Low-End Device / Low Animation Switch */}
+        {/* Adaptive Dark Liquid Glass Switch */}
+        <div className="flex min-w-0 items-center justify-between gap-4 py-3.5">
+          <div className="flex min-w-0 items-start gap-3">
+            <MoonStar className="mt-0.5 h-4 w-4 shrink-0 text-[#8C6239]" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[#231B15]">Dark Liquid Glass</p>
+              <p className="mt-0.5 text-xs text-[#5E5044]">
+                Smoked obsidian glass surfaces with calm high-contrast text.
+              </p>
+            </div>
+          </div>
+
+          <LiquidGlassSwitch
+            checked={isDarkGlass}
+            onToggle={toggleTheme}
+            ariaLabel="Toggle Dark Liquid Glass appearance"
+            accent="blue"
+          />
+        </div>
+
+        {/* Apple HIG Reduce Transparency Switch */}
+        <div className="flex min-w-0 items-center justify-between gap-4 py-3.5">
+          <div className="flex min-w-0 items-start gap-3">
+            <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-[#8C6239]" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[#231B15]">Reduce Transparency</p>
+              <p className="mt-0.5 text-xs text-[#5E5044]">
+                Replaces frosted glass with high-contrast solid surfaces.
+              </p>
+            </div>
+          </div>
+
+          <LiquidGlassSwitch
+            checked={reduceTransparency}
+            onToggle={toggleReduceTransparency}
+            ariaLabel="Toggle Reduce Transparency accessibility mode"
+            accent="amber"
+          />
+        </div>
+
+        {/* Low-End Device / Reduced Motion Switch */}
         <div className="flex min-w-0 items-center justify-between gap-4 py-3.5">
           <div className="flex min-w-0 items-start gap-3">
             <Gauge className="mt-0.5 h-4 w-4 shrink-0 text-[#4E5D42]" />
             <div className="min-w-0">
               <p className="text-sm font-medium text-[#231B15]">Reduced Motion</p>
-              <p className="mt-0.5 text-xs text-[#5E5044]">Disables blur filters and transitions for speed.</p>
+              <p className="mt-0.5 text-xs text-[#5E5044]">
+                Disables blur filters, pointer sheen, and spring transitions.
+              </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={lowAnimations}
-            aria-label="Toggle Low-End Device Low Animations Mode"
-            onClick={toggleLowAnimations}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-              lowAnimations ? 'border-[#4E5D42] bg-[#4E5D42]' : 'border-[#E2D8C8] bg-[#E2D8C8]'
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-                lowAnimations ? 'translate-x-6 bg-white' : 'translate-x-1 bg-[#231B15]'
-              }`}
-            />
-          </button>
+          <LiquidGlassSwitch
+            checked={lowAnimations}
+            onToggle={toggleLowAnimations}
+            ariaLabel="Toggle Low-End Device Reduced Motion Mode"
+            accent="emerald"
+          />
         </div>
 
         {/* Privacy & Terms */}
@@ -112,14 +156,14 @@ export function DisplaySettingsPanel({ onNavigate, onClose }: DisplaySettingsPan
               <button
                 type="button"
                 onClick={() => openLegalPage('privacy')}
-                className="whitespace-nowrap rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2]"
+                className="whitespace-nowrap rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2]"
               >
                 Read Privacy
               </button>
               <button
                 type="button"
                 onClick={() => openLegalPage('terms')}
-                className="whitespace-nowrap rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2]"
+                className="whitespace-nowrap rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#231B15] transition-colors hover:bg-[#F3EDE2]"
               >
                 Terms
               </button>
@@ -142,7 +186,7 @@ export function DisplaySettingsPanel({ onNavigate, onClose }: DisplaySettingsPan
               type="button"
               disabled={downloadingApk}
               onClick={() => void handleApkDownload()}
-              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#231B15] px-3.5 py-2 text-xs font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-60 sm:w-auto"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#231B15] px-4 py-2 text-xs font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-60 sm:w-auto"
             >
               <Download className="h-3.5 w-3.5" />
               {downloadingApk ? 'Preparing...' : 'Download APK'}
@@ -171,17 +215,17 @@ export function DisplaySettingsModal({
       aria-modal="true"
       aria-label="Settings"
       onClick={onClose}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#231B15]/55 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#231B15]/55 p-0 sm:items-center sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl shadow-2xl sm:max-h-[90vh] sm:rounded-2xl"
+        className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] shadow-2xl sm:max-h-[90vh] sm:rounded-[28px]"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Close settings"
-          className="absolute right-4 top-4 z-10 rounded-lg p-1.5 text-[#5E5044] hover:bg-[#F3EDE2]"
+          className="absolute right-4 top-4 z-10 rounded-full p-2 text-[#5E5044] transition-colors hover:bg-[#F3EDE2]"
         >
           <X className="h-4 w-4" />
         </button>

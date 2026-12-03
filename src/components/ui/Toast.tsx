@@ -43,11 +43,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm transition-all ${
+            className={`lg-glass flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm transition-all ${
               t.kind === 'error'
-                ? 'border-[#C86D51]/40 bg-[#FDF3EF] text-[#7B321C]'
+                ? 'border-[#C86D51]/45 bg-[#FDF3EF] text-[#7B321C]'
                 : t.kind === 'success'
-                ? 'border-[#4E5D42]/30 bg-[#F2F5EE] text-[#324028]'
+                ? 'border-[#4E5D42]/35 bg-[#F2F5EE] text-[#324028]'
                 : 'border-[#E2D8C8] bg-[#FFFDF9] text-[#231B15]'
             }`}
           >
@@ -59,7 +59,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => dismiss(t.id)}
               aria-label="Dismiss notification"
-              className="rounded p-0.5 opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#8C6239]"
+              className="rounded-full p-1 opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#0066D6]"
             >
               <X className="h-3.5 w-3.5" />
             </button>

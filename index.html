@@ -44,15 +44,18 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('skillswap_ui_theme');
-          if (t === 'cyberpunk') document.documentElement.dataset.theme = 'cyberpunk';
+          var t = localStorage.getItem('knackbit_ui_theme');
+          document.documentElement.dataset.theme =
+            t === 'glass-dark' ? 'glass-dark' : t === 'glass-light' ? 'glass-light' : 'classic';
           var lm = localStorage.getItem('skillswap_low_animations');
           if (lm === 'true') document.documentElement.dataset.lowMotion = 'true';
+          var rt = localStorage.getItem('knackbit_reduce_transparency');
+          if (rt === 'true') document.documentElement.dataset.reduceTransparency = 'true';
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-[#FAF7F2] text-[#231B15] antialiased selection:bg-[#8C6239]/20 selection:text-[#231B15]">
+  <body class="antialiased selection:bg-[#0A84FF]/20">
     <div id="root"></div>
     <noscript>
       <main style="max-width:720px;margin:40px auto;padding:20px;font-family:sans-serif;color:#231B15;">

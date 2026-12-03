@@ -553,9 +553,9 @@ export function CourseClassroomModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Course classroom: ${course.title}`}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#231B15]/60 sm:items-center sm:p-4 lg:p-6"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#231B15]/55 sm:items-center sm:p-4 lg:p-6"
     >
-      <div className="relative flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border border-[#E2D8C8] bg-[#FFFDF9] shadow-2xl sm:max-h-[92vh] sm:rounded-2xl">
+      <div className="lg-modal relative flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[28px] sm:max-h-[92vh] sm:rounded-[28px]">
         {/* Top Course Header Bar */}
         <div className="flex items-start justify-between gap-3 border-b border-[#E2D8C8] bg-[#FAF7F2] px-4 py-4 sm:px-6">
           <div className="min-w-0 flex-1">

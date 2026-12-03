@@ -97,8 +97,8 @@ export function NativeGoogleAuthBridge() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF7F2] px-4 py-10 text-[#231B15]">
-      <div className="w-full max-w-md rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-7 text-center shadow-xl">
+    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10 text-[#231B15]">
+      <div className="lg-modal w-full max-w-md p-7 text-center sm:p-8">
         <img
           src="/favicon.png"
           alt="KnackBit Logo"
@@ -115,7 +115,7 @@ export function NativeGoogleAuthBridge() {
         </p>
 
         {errorMsg && (
-          <div className="mt-4 rounded-xl border border-[#C86D51]/40 bg-[#FDF3EF] px-4 py-3 text-left text-xs text-[#7B321C]">
+          <div className="mt-4 rounded-2xl border border-[#C86D51]/40 bg-[#FDF3EF] px-4 py-3 text-left text-xs text-[#7B321C]">
             {errorMsg}
           </div>
         )}
@@ -124,7 +124,7 @@ export function NativeGoogleAuthBridge() {
           <div className="mt-6 space-y-3">
             <a
               href={returnUrl}
-              className="inline-flex w-full items-center justify-center rounded-xl bg-[#231B15] px-4 py-3 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25]"
+              className="inline-flex w-full items-center justify-center rounded-full bg-[#231B15] px-4 py-3 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25]"
             >
               Open KnackBit App
             </a>
@@ -138,13 +138,13 @@ export function NativeGoogleAuthBridge() {
               type="button"
               disabled={busy}
               onClick={() => void handleContinue()}
-              className="inline-flex w-full items-center justify-center rounded-xl bg-[#231B15] px-4 py-3 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center rounded-full bg-[#231B15] px-4 py-3 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-60"
             >
               {busy ? 'Signing in...' : 'Continue with Google'}
             </button>
             <a
               href="com.webapp.skillswap://google-auth?error=Google%20Sign-In%20was%20cancelled."
-              className="inline-flex w-full items-center justify-center rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-2.5 text-xs font-medium text-[#5E5044] transition-colors hover:bg-[#F3EDE2]"
+              className="inline-flex w-full items-center justify-center rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-2.5 text-xs font-medium text-[#5E5044] transition-colors hover:bg-[#F3EDE2]"
             >
               Cancel and return to app
             </a>

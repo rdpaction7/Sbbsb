@@ -52,7 +52,7 @@ export function ApkDownloadPopup({ open, onClose }: ApkDownloadPopupProps) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
           onClick={onClose}
-          className="fixed inset-0 z-[72] flex items-center justify-center bg-[#231B15]/55 p-4 backdrop-blur-[3px]"
+          className="fixed inset-0 z-[72] flex items-center justify-center bg-[#231B15]/55 p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 18 }}
@@ -60,15 +60,15 @@ export function ApkDownloadPopup({ open, onClose }: ApkDownloadPopupProps) {
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26, mass: 0.85 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md overflow-hidden rounded-2xl border border-[#E2D8C8] bg-[#FFFDF9] p-6 shadow-2xl sm:p-7"
+            className="lg-modal relative w-full max-w-md overflow-hidden p-6 sm:p-7"
           >
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#8C6239] via-[#C69C6D] to-[#4E5D42]" />
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0A84FF]/80 via-[#8C6239] to-[#34D399]/80" />
 
             <button
               type="button"
               onClick={onClose}
               aria-label="Close download app prompt"
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-[#5E5044] transition-colors hover:bg-[#F3EDE2] hover:text-[#231B15]"
+              className="absolute right-4 top-4 rounded-full p-2 text-[#5E5044] transition-colors hover:bg-[#F3EDE2] hover:text-[#231B15]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -99,7 +99,7 @@ export function ApkDownloadPopup({ open, onClose }: ApkDownloadPopupProps) {
               Install the official KnackBit Android app for instant peer messages, course notifications, and faster access to your SkillCoins wallet.
             </p>
 
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#5E5044]">
+            <div className="mt-4 flex items-center gap-2 rounded-2xl border border-[#E2D8C8] bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#5E5044]">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#4E5D42]" />
               <span>
                 Direct download (<span className="font-mono-tabular font-medium text-[#231B15]">knackbit.apk</span>) · You stay on KnackBit
@@ -111,7 +111,7 @@ export function ApkDownloadPopup({ open, onClose }: ApkDownloadPopupProps) {
                 type="button"
                 disabled={downloading}
                 onClick={() => void handleDownload()}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#231B15] px-4 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-60"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[#231B15] px-4 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#3A2E25] disabled:opacity-60"
               >
                 <Download className="h-4 w-4" />
                 {downloading ? 'Preparing APK...' : 'Download Android APK'}
@@ -119,7 +119,7 @@ export function ApkDownloadPopup({ open, onClose }: ApkDownloadPopupProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-2.5 text-sm font-medium text-[#5E5044] transition-colors hover:bg-[#F3EDE2] hover:text-[#231B15]"
+                className="rounded-full border border-[#E2D8C8] bg-[#FAF7F2] px-4 py-2.5 text-sm font-medium text-[#5E5044] transition-colors hover:bg-[#F3EDE2] hover:text-[#231B15]"
               >
                 Not Now
               </button>
