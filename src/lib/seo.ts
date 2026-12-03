@@ -19,13 +19,9 @@ function upsertMeta(attr: 'name' | 'property', key: string, content: string) {
   }
 }
 
-function syncCanonical(href: string | null) {
+function syncCanonical(href: string) {
   if (typeof document === 'undefined') return;
   let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-  if (!href) {
-    if (link) link.remove();
-    return;
-  }
   if (!link) {
     link = document.createElement('link');
     link.setAttribute('rel', 'canonical');
@@ -51,19 +47,17 @@ function syncStructuredData(page: AppPage) {
   }
 }
 
-export function applyPageSeo(page: AppPage, options?: { forceNoIndex?: boolean }) {
+export function applyPageSeo(page: AppPage) {
   if (typeof document === 'undefined') return;
   const meta = getSeoForPage(page);
-  const noIndex = Boolean(options?.forceNoIndex) || !meta.indexable;
-  const robotsValue = noIndex ? 'noindex, nofollow, noarchive' : meta.robots;
 
   if (document.title !== meta.title) {
     document.title = meta.title;
   }
 
   upsertMeta('name', 'description', meta.description);
-  upsertMeta('name', 'robots', robotsValue);
-  syncCanonical(noIndex ? null : meta.canonicalUrl);
+  upsertMeta('name', 'robots', meta.robots);
+  syncCanonical(meta.canonicalUrl);
 
   upsertMeta('property', 'og:type', meta.ogType);
   upsertMeta('property', 'og:site_name', SITE_NAME);

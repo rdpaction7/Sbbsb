@@ -4,7 +4,6 @@ import { downloadSkillSwapApk, isInsideAndroidAppWrapper } from '@/src/lib/apkDo
 import { useToast } from '@/src/components/ui/Toast';
 import { GENERATED_IMAGES, SHOWCASE_PROFILES } from '@/src/lib/constants';
 import { EMBEDDED_COURSES } from '@/src/lib/embeddedCourses';
-import { LANDING_FAQS } from '@/src/lib/seoMeta';
 import type { AppPage } from '@/src/components/layout/TopNav';
 import type { Course } from '@/src/types';
 
@@ -320,81 +319,6 @@ export function LandingPage({
             ))}
           </div>
         </div>
-      </section>
-
-      {/* Frequently Asked Questions */}
-      <section aria-labelledby="knackbit-faq-heading" className="mt-16 border-t border-[#E2D8C8] pt-12">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 id="knackbit-faq-heading" className="font-serif-display text-2xl font-semibold text-[#231B15] sm:text-3xl">
-              About KnackBit
-            </h2>
-            <p className="mt-1 text-sm text-[#5E5044]">
-              Answers to common questions on{' '}
-              <a
-                href="/discover"
-                onClick={(e) => {
-                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                    e.preventDefault();
-                    onNavigate('discover');
-                  }
-                }}
-                className="font-medium text-[#8C6239] underline decoration-[#8C6239]/40 underline-offset-4 hover:text-[#231B15]"
-              >
-                skill swaps
-              </a>{' '}
-              and{' '}
-              <a
-                href="/courses"
-                onClick={(e) => {
-                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                    e.preventDefault();
-                    onNavigate('courses');
-                  }
-                }}
-                className="font-medium text-[#8C6239] underline decoration-[#8C6239]/40 underline-offset-4 hover:text-[#231B15]"
-              >
-                online courses
-              </a>
-              .
-            </p>
-          </div>
-          <div className="flex items-center gap-4 text-xs font-medium text-[#5E5044]">
-            <a
-              href="/privacy"
-              onClick={(e) => {
-                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                  e.preventDefault();
-                  onNavigate('privacy');
-                }
-              }}
-              className="hover:text-[#231B15]"
-            >
-              Privacy Policy
-            </a>
-            <a
-              href="/terms"
-              onClick={(e) => {
-                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                  e.preventDefault();
-                  onNavigate('terms');
-                }
-              }}
-              className="hover:text-[#231B15]"
-            >
-              Terms of Service
-            </a>
-          </div>
-        </div>
-
-        <dl className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {LANDING_FAQS.map((faq) => (
-            <div key={faq.question} className="rounded-xl border border-[#E2D8C8] bg-[#FFFDF9] p-5">
-              <dt className="text-sm font-semibold text-[#231B15]">{faq.question}</dt>
-              <dd className="mt-2 text-sm leading-relaxed text-[#5E5044]">{faq.answer}</dd>
-            </div>
-          ))}
-        </dl>
       </section>
     </div>
   );

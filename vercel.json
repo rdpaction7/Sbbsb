@@ -38,44 +38,11 @@
       "destination": "/terms.html"
     },
     {
-      "source": "/((?!api/|assets/|src/assets/|robots\\.txt|sitemap\\.xml|courses\\.html|discover\\.html|privacy\\.html|terms\\.html|favicon\\.png|favicon\\.ico|favicon-48x48\\.png|favicon-192x192\\.png|apple-touch-icon\\.png).*)",
+      "source": "/((?!api/|assets/|src/assets/|zohoverify/|robots\\.txt|sitemap\\.xml|courses\\.html|discover\\.html|privacy\\.html|terms\\.html|favicon\\.png|favicon\\.ico|favicon-48x48\\.png|favicon-192x192\\.png|apple-touch-icon\\.png).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "nativeGoogleAuth"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, nofollow, noarchive"
-        }
-      ]
-    },
-    {
-      "source": "/(admin|approvals|profile|messages|swaps|wallet)(.*)",
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, nofollow, noarchive"
-        }
-      ]
-    },
-    {
-      "source": "/api/(.*)",
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, nofollow, noarchive"
-        }
-      ]
-    },
     {
       "source": "/(robots\\.txt|sitemap\\.xml)",
       "headers": [
