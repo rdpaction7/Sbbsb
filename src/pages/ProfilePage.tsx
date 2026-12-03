@@ -103,7 +103,7 @@ export function ProfilePage({ onNavigate, onOpenAuth }: ProfilePageProps) {
         <div className="flex items-center gap-4">
           <img
             src={avatarUrl || GENERATED_IMAGES.designCraft}
-            alt={displayName || 'Profile'}
+            alt={displayName ? `${displayName} — KnackBit member avatar` : 'KnackBit member profile photo'}
             width={64}
             height={64}
             decoding="async"
@@ -195,7 +195,7 @@ export function ProfilePage({ onNavigate, onOpenAuth }: ProfilePageProps) {
               <div className="mt-1 flex items-center gap-3 rounded-lg border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-1.5">
                 <img
                   src={avatarUrl || GENERATED_IMAGES.designCraft}
-                  alt="Avatar preview"
+                  alt={displayName ? `${displayName} profile avatar preview` : 'Member profile avatar preview'}
                   referrerPolicy="no-referrer"
                   className="h-7 w-7 shrink-0 rounded-full border border-[#E2D8C8] object-cover"
                 />

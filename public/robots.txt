@@ -1,10 +1,11 @@
-User-agent: *
+User-agent: Googlebot
 Allow: /
 Allow: /discover
 Allow: /courses
 Allow: /privacy
 Allow: /terms
 Allow: /assets/
+Allow: /src/assets/
 Disallow: /admin
 Disallow: /approvals
 Disallow: /profile
@@ -12,5 +13,23 @@ Disallow: /messages
 Disallow: /swaps
 Disallow: /wallet
 Disallow: /api/
+Disallow: /*?nativeGoogleAuth=
+
+User-agent: *
+Allow: /
+Allow: /discover
+Allow: /courses
+Allow: /privacy
+Allow: /terms
+Allow: /assets/
+Allow: /src/assets/
+Disallow: /admin
+Disallow: /approvals
+Disallow: /profile
+Disallow: /messages
+Disallow: /swaps
+Disallow: /wallet
+Disallow: /api/
+Disallow: /*?nativeGoogleAuth=
 
 Sitemap: https://knackbit.is-a.dev/sitemap.xml

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MessageSquare, Plus, Repeat, Search, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { navigateSpaLink } from '@/src/lib/appRoutes';
 import { useToast } from '@/src/components/ui/Toast';
 import {
   DEFAULT_CATEGORIES,
@@ -217,7 +218,15 @@ export function DiscoverPage({ onOpenAuth, onOpenConversation }: DiscoverPagePro
             Discover Skills &amp; Mentors
           </h1>
           <p className="mt-1 text-sm text-[#5E5044]">
-            Propose free peer-to-peer skill swaps and connect directly—no SkillCoins required.
+            Propose free peer-to-peer skill swaps on KnackBit—no SkillCoins required—or{' '}
+            <a
+              href="/courses"
+              onClick={(e) => navigateSpaLink(e, '/courses')}
+              className="font-medium text-[#8C6239] underline decoration-[#8C6239]/40 underline-offset-4 hover:text-[#231B15]"
+            >
+              browse open courses
+            </a>
+            .
           </p>
         </div>
 

@@ -11,11 +11,8 @@ import { initializeApp as initializeAdminApp, cert, getApps } from 'firebase-adm
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, FieldValue } from 'firebase-admin/firestore';
 import { formatCourseDescriptionWithMeta } from './src/lib/courseMeta.ts';
-import {
-  buildStructuredDataJson,
-  getSeoForPath,
-  isPrivateNoindexPath,
-} from './src/lib/seoMeta.ts';
+import { isPrivateNoindexPath } from './src/lib/seoMeta.ts';
+import { injectRouteSeoIntoHtml } from './src/lib/seoHtml.ts';
 import {
   handleCourseFilesDelete,
   handleCourseFilesDownload,
@@ -3020,77 +3017,6 @@ async function startServer() {
   app.get('/favicon-192x192.png', serveStaticSeoFile('favicon-192x192.png', 'image/png'));
   app.get('/apple-touch-icon.png', serveStaticSeoFile('apple-touch-icon.png', 'image/png'));
   app.get('/favicon.ico', serveStaticSeoFile('favicon.ico', 'image/x-icon'));
-
-  const escapeHtmlAttr = (val: string) =>
-    val
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
-  const injectRouteSeoIntoHtml = (html: string, reqPath: string, reqUrl: string): string => {
-    const search = reqUrl.includes('?') ? reqUrl.slice(reqUrl.indexOf('?')) : '';
-    const seo = getSeoForPath(reqPath, search);
-    const ldJson = buildStructuredDataJson(seo.page);
-
-    let out = html
-      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(seo.title)}</title>`)
-      .replace(
-        /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="description" content="${escapeHtmlAttr(seo.description)}" />`
-      )
-      .replace(
-        /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="robots" content="${escapeHtmlAttr(seo.robots)}" />`
-      )
-      .replace(
-        /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:type" content="${escapeHtmlAttr(seo.ogType)}" />`
-      )
-      .replace(
-        /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:url" content="${escapeHtmlAttr(seo.canonicalUrl)}" />`
-      )
-      .replace(
-        /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:title" content="${escapeHtmlAttr(seo.title)}" />`
-      )
-      .replace(
-        /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:description" content="${escapeHtmlAttr(seo.description)}" />`
-      )
-      .replace(
-        /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:image:alt" content="${escapeHtmlAttr(seo.ogImageAlt)}" />`
-      )
-      .replace(
-        /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="twitter:title" content="${escapeHtmlAttr(seo.title)}" />`
-      )
-      .replace(
-        /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="twitter:description" content="${escapeHtmlAttr(seo.description)}" />`
-      )
-      .replace(
-        /<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="twitter:image:alt" content="${escapeHtmlAttr(seo.ogImageAlt)}" />`
-      )
-      .replace(
-        /<script id="knackbit-ld-json" type="application\/ld\+json">[\s\S]*?<\/script>/i,
-        `<script id="knackbit-ld-json" type="application/ld+json">${ldJson}</script>`
-      );
-
-    if (seo.indexable) {
-      out = out.replace(
-        /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-        `<link rel="canonical" href="${escapeHtmlAttr(seo.canonicalUrl)}" />`
-      );
-    } else {
-      out = out.replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>\s*/i, '');
-    }
-
-    return out;
-  };
 
   // ---------------------------------------------------------------------------
   // Vite Middleware (Dev) or Static Production Bundle (Prod)

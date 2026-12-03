@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { navigateSpaLink } from '@/src/lib/appRoutes';
 import { useToast } from '@/src/components/ui/Toast';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { ProtectedVideoPlayer } from '@/src/components/ui/ProtectedVideoPlayer';
@@ -342,7 +343,15 @@ export function CoursesPage({
             Course Marketplace
           </h1>
           <p className="mt-1 text-sm text-[#5E5044]">
-            Free open courses and creator-published classes priced from 1 to 50 SkillCoins.
+            Free open courses and creator-published classes on KnackBit (1–50 SkillCoins), or{' '}
+            <a
+              href="/discover"
+              onClick={(e) => navigateSpaLink(e, '/discover')}
+              className="font-medium text-[#8C6239] underline decoration-[#8C6239]/40 underline-offset-4 hover:text-[#231B15]"
+            >
+              swap skills directly with peers
+            </a>
+            .
           </p>
         </div>
 
@@ -1524,7 +1533,7 @@ function CourseCreatorModal({
                 <div className="flex min-w-0 items-center gap-3">
                   <img
                     src={thumbnailUrl || GENERATED_IMAGES.designCraft}
-                    alt="Course cover preview"
+                    alt={title ? `Course cover preview for ${title}` : 'Course cover image preview on KnackBit'}
                     referrerPolicy="no-referrer"
                     className="h-14 w-20 shrink-0 rounded-md border border-[#E2D8C8] bg-[#F3EDE2] object-cover"
                   />

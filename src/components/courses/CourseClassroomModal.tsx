@@ -843,7 +843,7 @@ export function CourseClassroomModal({
                         >
                           <img
                             src={activeLesson.mediaUrl}
-                            alt={activeLesson.title}
+                            alt={`${activeLesson.title} — course lesson illustration`}
                             draggable={false}
                             referrerPolicy="no-referrer"
                             className="no-media-save max-h-64 w-full object-cover"

@@ -72,11 +72,14 @@ export function applyPageSeo(page: AppPage, options?: { forceNoIndex?: boolean }
   upsertMeta('property', 'og:title', meta.title);
   upsertMeta('property', 'og:description', meta.description);
   upsertMeta('property', 'og:image', meta.ogImage);
+  upsertMeta('property', 'og:image:secure_url', meta.ogImage);
+  upsertMeta('property', 'og:image:type', 'image/jpeg');
   upsertMeta('property', 'og:image:width', '1200');
   upsertMeta('property', 'og:image:height', '630');
   upsertMeta('property', 'og:image:alt', meta.ogImageAlt);
 
   upsertMeta('name', 'twitter:card', 'summary_large_image');
+  upsertMeta('name', 'twitter:url', meta.canonicalUrl);
   upsertMeta('name', 'twitter:title', meta.title);
   upsertMeta('name', 'twitter:description', meta.description);
   upsertMeta('name', 'twitter:image', meta.ogImage);

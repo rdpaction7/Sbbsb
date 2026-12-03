@@ -444,7 +444,7 @@ export function CourseApprovalsPage() {
                     {!imgFailed && item.thumbnailUrl ? (
                       <img
                         src={item.thumbnailUrl}
-                        alt={item.title}
+                        alt={`${item.title} — course review thumbnail`}
                         referrerPolicy="no-referrer"
                         onError={() =>
                           setBrokenImages((prev) => {

@@ -3,6 +3,7 @@ import { getPageFromPathname, getPathnameForPage } from './appRoutes.ts';
 
 export const SITE_ORIGIN = 'https://knackbit.is-a.dev';
 export const SITE_NAME = 'KnackBit';
+export const SITE_ALTERNATE_NAMES = ['KnackBit', 'Knackbit', 'knackbit.is-a.dev'] as const;
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/assets/og-skillswap.jpg`;
 export const LOGO_URL = `${SITE_ORIGIN}/favicon.png`;
 
@@ -19,6 +20,73 @@ export interface PageSeoMeta {
   ogImageAlt: string;
   breadcrumbName: string;
 }
+
+export interface LandingFaqItem {
+  question: string;
+  answer: string;
+}
+
+export const LANDING_FAQS: readonly LandingFaqItem[] = [
+  {
+    question: 'What is KnackBit?',
+    answer:
+      'KnackBit (knackbit.is-a.dev) is a peer-to-peer skill exchange community and online course marketplace where members swap skills for free or publish structured courses for SkillCoins.',
+  },
+  {
+    question: 'How do free peer-to-peer skill swaps work on KnackBit?',
+    answer:
+      'Create a profile listing the skills you can teach and what you want to learn, browse mentors on the Discover page, send a swap request, and coordinate sessions via direct messages with zero platform fees.',
+  },
+  {
+    question: 'What are SkillCoins and how do courses work?',
+    answer:
+      'SkillCoins (SC) are in-app learning credits used on KnackBit to unlock creator-published courses priced between 1 and 50 SC, alongside 100+ free open courses available to browse.',
+  },
+  {
+    question: 'Can I use KnackBit on both web and Android?',
+    answer:
+      'Yes. You can use KnackBit directly in any desktop or mobile browser at knackbit.is-a.dev or install the official KnackBit Android app.',
+  },
+];
+
+interface GroundedCourseSchemaEntry {
+  name: string;
+  description: string;
+  category: string;
+}
+
+const FEATURED_COURSES_FOR_SCHEMA: readonly GroundedCourseSchemaEntry[] = [
+  {
+    name: 'Typography & Editorial Layout on the Web',
+    category: 'Design & Typography',
+    description:
+      'Open-licensed lectures covering web typography, baseline grids, readable column measure, and visual hierarchy.',
+  },
+  {
+    name: 'TypeScript & Distributed Systems Architecture',
+    category: 'Software Architecture',
+    description:
+      'Structured lessons on type-safe APIs, backend persistence modeling, and reliable web application architecture.',
+  },
+  {
+    name: 'Wheel Throwing & Studio Ceramics Craft',
+    category: 'Ceramics & Studio Craft',
+    description:
+      'Practical studio guidance covering clay preparation, wheel throwing posture, trimming, and kiln glaze planning.',
+  },
+  {
+    name: 'Acoustic Arrangement & Audio Mixing Fundamentals',
+    category: 'Audio & Music Production',
+    description:
+      'Hands-on instruction for acoustic instrument arrangement, microphone placement, and balanced stereo mixing.',
+  },
+  {
+    name: 'Editorial Writing & Clear Storytelling',
+    category: 'Languages & Writing',
+    description:
+      'Foundational workshops on concise essays, technical clarity, and structured narrative editing.',
+  },
+];
 
 export const PUBLIC_INDEXABLE_PAGES: readonly AppPage[] = [
   'landing',
@@ -46,9 +114,9 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     page: 'landing',
     path: '/',
     canonicalUrl: `${SITE_ORIGIN}/`,
-    title: 'KnackBit — Trade Skills, Courses & Learn Together',
+    title: 'KnackBit — Peer Skill Swap & Online Course Marketplace',
     description:
-      'Swap skills for free with peers, publish structured courses, earn SkillCoins, and collaborate in a calm community on KnackBit.',
+      'Learn and teach on KnackBit (knackbit.is-a.dev). Swap skills for free with peers, browse 100+ open courses, publish classes, and earn SkillCoins.',
     robots: INDEX_ROBOTS,
     indexable: true,
     ogType: 'website',
@@ -60,9 +128,9 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     page: 'discover',
     path: '/discover',
     canonicalUrl: `${SITE_ORIGIN}/discover`,
-    title: 'Discover Skills & Mentors | KnackBit',
+    title: 'Discover Skills & Peer Mentors Free | KnackBit',
     description:
-      'Browse community skill listings, connect with mentors, and propose free peer-to-peer skill swaps with zero fees on KnackBit.',
+      'Browse KnackBit skill listings and community mentors. Propose free peer-to-peer skill swaps, message partners directly, and learn without fees.',
     robots: INDEX_ROBOTS,
     indexable: true,
     ogType: 'website',
@@ -74,9 +142,9 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     page: 'courses',
     path: '/courses',
     canonicalUrl: `${SITE_ORIGIN}/courses`,
-    title: 'Course Marketplace — Free & SkillCoin Classes | KnackBit',
+    title: 'Free & SkillCoin Courses — Course Catalog | KnackBit',
     description:
-      'Explore free open courses and creator-published classes across design, software architecture, ceramics, and music on KnackBit.',
+      'Explore 100+ free open courses and creator-published classes across design, software architecture, ceramics, writing, and audio on KnackBit.',
     robots: INDEX_ROBOTS,
     indexable: true,
     ogType: 'website',
@@ -90,8 +158,8 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     canonicalUrl: `${SITE_ORIGIN}/privacy`,
     title: 'Privacy Policy & Data Protection | KnackBit',
     description:
-      'Read how KnackBit collects, uses, and protects your account, profile, swap, and course information at knackbit.is-a.dev.',
-    robots: 'index, follow',
+      'Read how KnackBit collects, uses, and protects your account, profile, skill swap, messaging, and course information at knackbit.is-a.dev.',
+    robots: INDEX_ROBOTS,
     indexable: true,
     ogType: 'article',
     ogImage: OG_IMAGE_URL,
@@ -104,8 +172,8 @@ export const PAGE_SEO_CONFIG: Record<AppPage, PageSeoMeta> = {
     canonicalUrl: `${SITE_ORIGIN}/terms`,
     title: 'Terms of Service & Community Rules | KnackBit',
     description:
-      'Review the KnackBit Terms of Service covering free peer skill swaps, course publishing ownership, and SkillCoins rules.',
-    robots: 'index, follow',
+      'Review KnackBit Terms of Service covering free peer skill swaps, creator course ownership, community guidelines, and SkillCoins rules.',
+    robots: INDEX_ROBOTS,
     indexable: true,
     ogType: 'article',
     ogImage: OG_IMAGE_URL,
@@ -233,23 +301,29 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
     '@type': 'Organization',
     '@id': `${SITE_ORIGIN}/#organization`,
     name: SITE_NAME,
+    alternateName: [...SITE_ALTERNATE_NAMES],
     url: `${SITE_ORIGIN}/`,
     logo: {
       '@type': 'ImageObject',
+      '@id': `${SITE_ORIGIN}/#logo`,
       url: LOGO_URL,
+      contentUrl: LOGO_URL,
       width: 512,
       height: 512,
+      caption: 'KnackBit',
     },
+    image: OG_IMAGE_URL,
     description:
-      'KnackBit is a peer-to-peer skill exchange community and course marketplace where members swap expertise for free or publish courses for SkillCoins.',
+      'KnackBit (knackbit.is-a.dev) is a peer-to-peer skill exchange community and course marketplace where members swap expertise for free or publish courses for SkillCoins.',
   };
 
   const websiteNode = {
     '@type': 'WebSite',
     '@id': `${SITE_ORIGIN}/#website`,
     name: SITE_NAME,
-    alternateName: ['KnackBit', 'knackbit.is-a.dev'],
+    alternateName: [...SITE_ALTERNATE_NAMES],
     url: `${SITE_ORIGIN}/`,
+    description: PAGE_SEO_CONFIG.landing.description,
     inLanguage: 'en',
     publisher: {
       '@id': `${SITE_ORIGIN}/#organization`,
@@ -268,8 +342,11 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
 
   if (meta.indexable) {
     const pageUrl = `${SITE_ORIGIN}${getPathnameForPage(page)}`;
+    const pageType =
+      page === 'courses' || page === 'discover' ? ['WebPage', 'CollectionPage'] : 'WebPage';
+
     graph.push({
-      '@type': 'WebPage',
+      '@type': pageType,
       '@id': `${pageUrl}#webpage`,
       url: pageUrl,
       name: meta.title,
@@ -286,6 +363,71 @@ export function buildStructuredDataObject(page: AppPage): Record<string, unknown
         url: meta.ogImage,
       },
     });
+
+    if (page === 'landing') {
+      graph.push({
+        '@type': 'WebApplication',
+        '@id': `${SITE_ORIGIN}/#webapp`,
+        name: SITE_NAME,
+        alternateName: 'Knackbit',
+        url: `${SITE_ORIGIN}/`,
+        applicationCategory: 'EducationalApplication',
+        operatingSystem: 'Web, Android',
+        browserRequirements: 'Requires JavaScript',
+        description: PAGE_SEO_CONFIG.landing.description,
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+        featureList: [
+          'Free peer-to-peer skill swaps with zero fees',
+          '100+ free open courses and SkillCoin-priced creator classes',
+          'Direct messaging with community mentors and swap partners',
+          'Creator studio for publishing lessons and earning SkillCoins',
+        ],
+        publisher: {
+          '@id': `${SITE_ORIGIN}/#organization`,
+        },
+      });
+
+      graph.push({
+        '@type': 'FAQPage',
+        '@id': `${SITE_ORIGIN}/#faq`,
+        mainEntity: LANDING_FAQS.map((item) => ({
+          '@type': 'Question',
+          name: item.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: item.answer,
+          },
+        })),
+      });
+    }
+
+    if (page === 'courses') {
+      graph.push({
+        '@type': 'ItemList',
+        '@id': `${SITE_ORIGIN}/courses#catalog`,
+        name: 'Featured Open Courses on KnackBit',
+        itemListOrder: 'https://schema.org/ItemListUnordered',
+        numberOfItems: FEATURED_COURSES_FOR_SCHEMA.length,
+        itemListElement: FEATURED_COURSES_FOR_SCHEMA.map((c, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          item: {
+            '@type': 'Course',
+            name: c.name,
+            description: c.description,
+            about: c.category,
+            provider: {
+              '@id': `${SITE_ORIGIN}/#organization`,
+            },
+            url: `${SITE_ORIGIN}/courses`,
+          },
+        })),
+      });
+    }
 
     if (page !== 'landing') {
       graph.push({

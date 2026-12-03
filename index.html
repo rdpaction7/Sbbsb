@@ -8,23 +8,38 @@
     <meta name="apple-mobile-web-app-title" content="KnackBit" />
     <meta name="google-site-verification" content="E7YW-mmpG5ednDFPo3_7NMiLoA1rTlQormMI-Q0MOJ8" />
     <meta name="google-site-verification" content="ytPmwWPsVNZj7_xwTiBSssJ_Ll_0pNoYpV3j3SRn33I" />
-    <title>KnackBit — Trade Skills, Courses &amp; Learn Together</title>
-    <meta name="description" content="Swap skills for free with peers, publish structured courses, earn SkillCoins, and collaborate in a calm community on KnackBit." />
+    <title>KnackBit — Peer Skill Swap &amp; Online Course Marketplace</title>
+    <meta name="description" content="Learn and teach on KnackBit (knackbit.is-a.dev). Swap skills for free with peers, browse 100+ open courses, publish classes, and earn SkillCoins." />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <link rel="canonical" href="https://knackbit.is-a.dev/" />
+    <script>
+      (function () {
+        try {
+          if (window.location.search.indexOf('nativeGoogleAuth=1') !== -1) {
+            var r = document.querySelector('meta[name="robots"]');
+            if (r) r.setAttribute('content', 'noindex, nofollow, noarchive');
+            var c = document.querySelector('link[rel="canonical"]');
+            if (c) c.remove();
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="KnackBit" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://knackbit.is-a.dev/" />
-    <meta property="og:title" content="KnackBit — Trade Skills, Courses &amp; Learn Together" />
-    <meta property="og:description" content="Swap skills for free with peers, publish structured courses, earn SkillCoins, and collaborate in a calm community on KnackBit." />
+    <meta property="og:title" content="KnackBit — Peer Skill Swap &amp; Online Course Marketplace" />
+    <meta property="og:description" content="Learn and teach on KnackBit (knackbit.is-a.dev). Swap skills for free with peers, browse 100+ open courses, publish classes, and earn SkillCoins." />
     <meta property="og:image" content="https://knackbit.is-a.dev/assets/og-skillswap.jpg" />
+    <meta property="og:image:secure_url" content="https://knackbit.is-a.dev/assets/og-skillswap.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Creators and learners collaborating around a sunlit table in the KnackBit studio" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="KnackBit — Trade Skills, Courses &amp; Learn Together" />
-    <meta name="twitter:description" content="Swap skills for free with peers, publish structured courses, earn SkillCoins, and collaborate in a calm community on KnackBit." />
+    <meta name="twitter:url" content="https://knackbit.is-a.dev/" />
+    <meta name="twitter:title" content="KnackBit — Peer Skill Swap &amp; Online Course Marketplace" />
+    <meta name="twitter:description" content="Learn and teach on KnackBit (knackbit.is-a.dev). Swap skills for free with peers, browse 100+ open courses, publish classes, and earn SkillCoins." />
     <meta name="twitter:image" content="https://knackbit.is-a.dev/assets/og-skillswap.jpg" />
     <meta name="twitter:image:alt" content="Creators and learners collaborating around a sunlit table in the KnackBit studio" />
     <link rel="icon" type="image/png" href="/favicon.png" />
@@ -37,75 +52,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "KnackBit",
-        "alternateName": [
-          "KnackBit",
-          "knackbit.is-a.dev"
-        ],
-        "url": "https://knackbit.is-a.dev/"
-      }
-    </script>
-    <script id="knackbit-ld-json" type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "Organization",
-            "@id": "https://knackbit.is-a.dev/#organization",
-            "name": "KnackBit",
-            "url": "https://knackbit.is-a.dev/",
-            "logo": {
-              "@type": "ImageObject",
-              "url": "https://knackbit.is-a.dev/favicon.png",
-              "width": 512,
-              "height": 512
-            },
-            "description": "KnackBit is a peer-to-peer skill exchange community and course marketplace where members swap expertise for free or publish courses for SkillCoins."
-          },
-          {
-            "@type": "WebSite",
-            "@id": "https://knackbit.is-a.dev/#website",
-            "name": "KnackBit",
-            "alternateName": ["KnackBit", "knackbit.is-a.dev"],
-            "url": "https://knackbit.is-a.dev/",
-            "inLanguage": "en",
-            "publisher": {
-              "@id": "https://knackbit.is-a.dev/#organization"
-            },
-            "potentialAction": {
-              "@type": "SearchAction",
-              "target": {
-                "@type": "EntryPoint",
-                "urlTemplate": "https://knackbit.is-a.dev/courses?q={search_term_string}"
-              },
-              "query-input": "required name=search_term_string"
-            }
-          },
-          {
-            "@type": "WebPage",
-            "@id": "https://knackbit.is-a.dev/#webpage",
-            "url": "https://knackbit.is-a.dev/",
-            "name": "KnackBit — Trade Skills, Courses & Learn Together",
-            "description": "Swap skills for free with peers, publish structured courses, earn SkillCoins, and collaborate in a calm community on KnackBit.",
-            "inLanguage": "en",
-            "isPartOf": {
-              "@id": "https://knackbit.is-a.dev/#website"
-            },
-            "about": {
-              "@id": "https://knackbit.is-a.dev/#organization"
-            },
-            "primaryImageOfPage": {
-              "@type": "ImageObject",
-              "url": "https://knackbit.is-a.dev/assets/og-skillswap.jpg"
-            }
-          }
-        ]
-      }
-    </script>
+    <script id="knackbit-ld-json" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://knackbit.is-a.dev/#organization","name":"KnackBit","alternateName":["KnackBit","Knackbit","knackbit.is-a.dev"],"url":"https://knackbit.is-a.dev/","logo":{"@type":"ImageObject","@id":"https://knackbit.is-a.dev/#logo","url":"https://knackbit.is-a.dev/favicon.png","contentUrl":"https://knackbit.is-a.dev/favicon.png","width":512,"height":512,"caption":"KnackBit"},"image":"https://knackbit.is-a.dev/assets/og-skillswap.jpg","description":"KnackBit (knackbit.is-a.dev) is a peer-to-peer skill exchange community and course marketplace where members swap expertise for free or publish courses for SkillCoins."},{"@type":"WebSite","@id":"https://knackbit.is-a.dev/#website","name":"KnackBit","alternateName":["KnackBit","Knackbit","knackbit.is-a.dev"],"url":"https://knackbit.is-a.dev/","description":"Learn and teach on KnackBit (knackbit.is-a.dev). Swap skills for free with peers, browse 100+ open courses, publish classes, and earn SkillCoins.","inLanguage":"en","publisher":{"@id":"https://knackbit.is-a.dev/#organization"},"potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://knackbit.is-a.dev/courses?q={search_term_string}"},"query-input":"required name=search_term_string"}},{"@type":"WebPage","@id":"https://knackbit.is-a.dev/#webpage","url":"https://knackbit.is-a.dev/","name":"KnackBit — Peer Skill Swap & Online Course Marketplace","description":"Learn and teach on KnackBit (knackbit.is-a.dev). Swap skills for free with peers, browse 100+ open courses, publish classes, and earn SkillCoins.","inLanguage":"en","isPartOf":{"@id":"https://knackbit.is-a.dev/#website"},"about":{"@id":"https://knackbit.is-a.dev/#organization"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://knackbit.is-a.dev/assets/og-skillswap.jpg"}},{"@type":"WebApplication","@id":"https://knackbit.is-a.dev/#webapp","name":"KnackBit","alternateName":"Knackbit","url":"https://knackbit.is-a.dev/","applicationCategory":"EducationalApplication","operatingSystem":"Web, Android","browserRequirements":"Requires JavaScript","description":"Learn and teach on KnackBit (knackbit.is-a.dev). Swap skills for free with peers, browse 100+ open courses, publish classes, and earn SkillCoins.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["Free peer-to-peer skill swaps with zero fees","100+ free open courses and SkillCoin-priced creator classes","Direct messaging with community mentors and swap partners","Creator studio for publishing lessons and earning SkillCoins"],"publisher":{"@id":"https://knackbit.is-a.dev/#organization"}},{"@type":"FAQPage","@id":"https://knackbit.is-a.dev/#faq","mainEntity":[{"@type":"Question","name":"What is KnackBit?","acceptedAnswer":{"@type":"Answer","text":"KnackBit (knackbit.is-a.dev) is a peer-to-peer skill exchange community and online course marketplace where members swap skills for free or publish structured courses for SkillCoins."}},{"@type":"Question","name":"How do free peer-to-peer skill swaps work on KnackBit?","acceptedAnswer":{"@type":"Answer","text":"Create a profile listing the skills you can teach and what you want to learn, browse mentors on the Discover page, send a swap request, and coordinate sessions via direct messages with zero platform fees."}},{"@type":"Question","name":"What are SkillCoins and how do courses work?","acceptedAnswer":{"@type":"Answer","text":"SkillCoins (SC) are in-app learning credits used on KnackBit to unlock creator-published courses priced between 1 and 50 SC, alongside 100+ free open courses available to browse."}},{"@type":"Question","name":"Can I use KnackBit on both web and Android?","acceptedAnswer":{"@type":"Answer","text":"Yes. You can use KnackBit directly in any desktop or mobile browser at knackbit.is-a.dev or install the official KnackBit Android app."}}]}]}</script>
     <script>
       (function () {
         try {
@@ -122,8 +69,19 @@
     <noscript>
       <main style="max-width:720px;margin:40px auto;padding:20px;font-family:sans-serif;color:#231B15;">
         <h1>KnackBit — Trade Skills, Courses &amp; Learn Together</h1>
-        <p>Swap skills for free with peers, publish structured courses, and collaborate on KnackBit.</p>
-        <nav>
+        <p>Learn and teach on KnackBit (knackbit.is-a.dev). Swap skills for free with peers, browse 100+ open courses, publish classes, and earn SkillCoins.</p>
+        <section>
+          <h2>Frequently Asked Questions</h2>
+          <h3>What is KnackBit?</h3>
+          <p>KnackBit (knackbit.is-a.dev) is a peer-to-peer skill exchange community and online course marketplace where members swap skills for free or publish structured courses for SkillCoins.</p>
+          <h3>How do free peer-to-peer skill swaps work on KnackBit?</h3>
+          <p>Create a profile listing the skills you can teach and what you want to learn, browse mentors on the Discover page, send a swap request, and coordinate sessions via direct messages with zero platform fees.</p>
+          <h3>What are SkillCoins and how do courses work?</h3>
+          <p>SkillCoins (SC) are in-app learning credits used on KnackBit to unlock creator-published courses priced between 1 and 50 SC, alongside 100+ free open courses available to browse.</p>
+          <h3>Can I use KnackBit on both web and Android?</h3>
+          <p>Yes. You can use KnackBit directly in any desktop or mobile browser at knackbit.is-a.dev or install the official KnackBit Android app.</p>
+        </section>
+        <nav aria-label="KnackBit public pages">
           <a href="https://knackbit.is-a.dev/">Home</a> ·
           <a href="https://knackbit.is-a.dev/courses">Courses</a> ·
           <a href="https://knackbit.is-a.dev/discover">Discover Skills</a> ·

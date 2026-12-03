@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
+import { injectRouteSeoIntoHtml } from './src/lib/seoHtml.ts';
+import { PUBLIC_INDEXABLE_PAGES } from './src/lib/seoMeta.ts';
+import { getPathnameForPage } from './src/lib/appRoutes.ts';
 
 const ROOT_DIR = import.meta.dirname;
 
@@ -13,7 +16,8 @@ export default defineConfig(() => {
       tailwindcss(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // in production builds, and pre-renders static SEO route HTML shells
+      // for Vercel static hosting.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -26,6 +30,29 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          }
+
+          const baseIndexPath = path.join(distDir, 'index.html');
+          if (fs.existsSync(baseIndexPath)) {
+            const baseHtml = fs.readFileSync(baseIndexPath, 'utf-8');
+            fs.writeFileSync(
+              baseIndexPath,
+              injectRouteSeoIntoHtml(baseHtml, '/', '/'),
+              'utf-8'
+            );
+
+            for (const page of PUBLIC_INDEXABLE_PAGES) {
+              if (page === 'landing') continue;
+              const routePath = getPathnameForPage(page);
+              const slug = routePath.replace(/^\/+/, '');
+              if (!slug) continue;
+              const outPath = path.join(distDir, `${slug}.html`);
+              fs.writeFileSync(
+                outPath,
+                injectRouteSeoIntoHtml(baseHtml, routePath, routePath),
+                'utf-8'
+              );
+            }
           }
         },
       },
